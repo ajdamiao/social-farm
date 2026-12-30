@@ -31,7 +31,7 @@ const usePhoneFeed = (): PhoneFeed => {
       let pause = PAUSE_MS
       try {
         const response = await fetch('/api/iphone/tela', { cache: 'no-store', signal })
-        if (!response.ok) throw new Error(`A tela do iPhone respondeu ${response.status}`)
+        if (!response.ok) throw new Error(`A tela do celular respondeu ${response.status}`)
         const image = await response.blob()
         if (signal.aborted) return
         failures = 0
@@ -71,11 +71,13 @@ const usePhoneFeed = (): PhoneFeed => {
 }
 
 interface PhoneScreenProps {
+  /** Nome do celular, como iPhone. */
+  name: string
   className?: string
 }
 
-/** Tela do iPhone ao vivo, só para olhar. */
-export const PhoneScreen = ({ className }: PhoneScreenProps): ReactNode => {
+/** Tela do celular ao vivo, só para olhar. */
+export const PhoneScreen = ({ name, className }: PhoneScreenProps): ReactNode => {
   const { url, lost } = usePhoneFeed()
   const live = url !== null && !lost
   return (
@@ -85,7 +87,7 @@ export const PhoneScreen = ({ className }: PhoneScreenProps): ReactNode => {
           {url && (
             <img
               src={url}
-              alt="Tela do iPhone neste momento"
+              alt={`Tela do ${name} neste momento`}
               className={cn('size-full object-cover transition-opacity duration-200', lost && 'opacity-40')}
             />
           )}
@@ -93,7 +95,7 @@ export const PhoneScreen = ({ className }: PhoneScreenProps): ReactNode => {
       </div>
       <figcaption className="flex items-center gap-2 text-xs text-muted-foreground">
         <LiveDot active={live} />
-        {live ? 'Ao vivo' : lost ? 'Sem imagem do iPhone' : 'Conectando à tela…'}
+        {live ? 'Ao vivo' : lost ? `Sem imagem do ${name}` : 'Conectando à tela…'}
       </figcaption>
     </figure>
   )

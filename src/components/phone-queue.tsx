@@ -1,6 +1,6 @@
 import { type ReactNode, createContext, use, useCallback, useEffect, useMemo, useState } from 'react'
 import { useRevalidator } from 'react-router'
-import type { PhoneBatch, PhoneJob } from '@/lib/iphone'
+import type { PhoneBatch, PhoneDevice, PhoneJob } from '@/lib/iphone'
 import { type Result, failure, success } from '@/lib/result'
 import type { PhoneCommand } from '@/schemas/iphone'
 
@@ -25,8 +25,8 @@ const request = async (path: string, init: RequestInit): Promise<Result<PhoneBat
 
 const readBatch = (): Promise<Result<PhoneBatch | null>> => request('/api/iphone', { cache: 'no-store' })
 
-/** Além de ler a fila, confere se o Codex CLI está conectado. */
-const checkPhone = (): Promise<Result<PhoneBatch | null>> => request('/api/iphone?check=1', { cache: 'no-store' })
+/** Além de ler a fila, confere se o Codex CLI e o celular escolhido estão prontos. */
+const checkPhone = (device: PhoneDevice): Promise<Result<PhoneBatch | null>> => request(`/api/iphone?check=1&device=${device}`, { cache: 'no-store' })
 
 const sendCommand = (command: PhoneCommand): Promise<Result<PhoneBatch | null>> =>
   request('/api/iphone', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command) })
@@ -40,7 +40,7 @@ interface PhoneQueueState {
   error: string | null
   /** O painel parou de responder; volta sozinho quando ele reabrir. */
   offline: boolean
-  check: () => Promise<Result<PhoneBatch | null>>
+  check: (device: PhoneDevice) => Promise<Result<PhoneBatch | null>>
   send: (command: PhoneCommand) => Promise<Result<PhoneBatch | null>>
 }
 
@@ -56,7 +56,7 @@ interface PhoneQueueProviderProps {
   children: ReactNode
 }
 
-/** Acompanha a fila do iPhone: de 2 em 2 segundos enquanto roda, de 15 em 15 quando está parada. */
+/** Acompanha a fila do celular: de 2 em 2 segundos enquanto roda, de 15 em 15 quando está parada. */
 export const PhoneQueueProvider = ({ children }: PhoneQueueProviderProps): ReactNode => {
   const { revalidate } = useRevalidator()
   const [batch, setBatch] = useState<PhoneBatch | null>(null)
@@ -96,7 +96,7 @@ export const PhoneQueueProvider = ({ children }: PhoneQueueProviderProps): React
     return result
   }, [])
 
-  const check = useCallback(() => track(checkPhone), [track])
+  const check = useCallback((device: PhoneDevice) => track(() => checkPhone(device)), [track])
 
   const send = useCallback(async (command: PhoneCommand): Promise<Result<PhoneBatch | null>> => {
     setBusy(true)

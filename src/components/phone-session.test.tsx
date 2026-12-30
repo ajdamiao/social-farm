@@ -17,7 +17,7 @@ const refusal = (error: string): Response => Response.json({ error }, { status: 
 
 // Nada aqui chega ao celular: só importa o que a janela pede e como mostra a resposta.
 const start = vi.fn<(command: unknown) => Response>()
-const check = vi.fn<() => Response>()
+const check = vi.fn<(device: string | null) => Response>()
 
 const open = async (): Promise<UserEvent> => {
   const user = userEvent.setup()
@@ -32,20 +32,20 @@ const fixed = (): HTMLElement => screen.getByRole('checkbox', { name: 'Tempo fix
 const lowerThumb = (): HTMLElement => screen.getByRole('slider', { name: /Mínimo/ })
 const upperThumb = (): HTMLElement => screen.getByRole('slider', { name: /Máximo/ })
 
-describe('sessão no iPhone', () => {
+describe('sessão no celular', () => {
   beforeEach(() => {
     start.mockReset().mockImplementation(() => Response.json({ batch: null }))
     check.mockReset().mockImplementation(() => Response.json({ batch: null }))
     vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
       if (init.method === 'POST') return start(JSON.parse(String(init.body)))
-      return path.includes('check') ? check() : Response.json({ batch: null })
+      return path.includes('check') ? check(new URL(path, 'http://localhost').searchParams.get('device')) : Response.json({ batch: null })
     })
   })
   afterEach(() => vi.unstubAllGlobals())
 
   it('marca todas as contas livres de uma vez', async () => {
     const user = await open()
-    expect(await screen.findByText('Codex CLI conectado')).toBeVisible()
+    expect(await screen.findByText('Codex CLI e celular prontos')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Selecione as contas' })).toHaveAttribute('aria-disabled', 'true')
     await user.click(screen.getByRole('button', { name: 'Selecionar todas' }))
     expect(screen.getByRole('group', { name: 'Contas (2)' })).toBeVisible()
@@ -61,7 +61,7 @@ describe('sessão no iPhone', () => {
     await user.click(account('TikTok · @ana'))
     await user.click(await screen.findByRole('button', { name: 'Iniciar 2 sessões' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(start.mock.calls).toEqual([[{ action: 'start', ids: [3, 1], minutes: 10, maxMinutes: 15, prompt: defaultPrompt }]])
+    expect(start.mock.calls).toEqual([[{ action: 'start', device: 'iphone', ids: [3, 1], minutes: 10, maxMinutes: 15, prompt: defaultPrompt }]])
   })
 
   it('permite testar exatamente 3 minutos com tempo fixo', async () => {
@@ -75,7 +75,7 @@ describe('sessão no iPhone', () => {
     expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '3')
     expect(screen.getByText('3 min de navegação')).toBeVisible()
     await user.click(await screen.findByRole('button', { name: 'Iniciar 1 sessão' }))
-    await waitFor(() => expect(start).toHaveBeenCalledWith({ action: 'start', ids: [1], minutes: 3, maxMinutes: '', prompt: defaultPrompt }))
+    await waitFor(() => expect(start).toHaveBeenCalledWith({ action: 'start', device: 'iphone', ids: [1], minutes: 3, maxMinutes: '', prompt: defaultPrompt }))
   })
 
   it('move cada controle de minuto em minuto e mantém pelo menos 1 minuto de diferença', async () => {
@@ -95,7 +95,7 @@ describe('sessão no iPhone', () => {
     expect(minimum()).toHaveValue(3)
     expect(screen.getByText('6 a 8 min de navegação')).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Iniciar 2 sessões' }))
-    await waitFor(() => expect(start).toHaveBeenCalledWith({ action: 'start', ids: [1, 3], minutes: 3, maxMinutes: 4, prompt: defaultPrompt }))
+    await waitFor(() => expect(start).toHaveBeenCalledWith({ action: 'start', device: 'iphone', ids: [1, 3], minutes: 3, maxMinutes: 4, prompt: defaultPrompt }))
   })
 
   it('amplia a escala na ponta e permite digitar valores maiores', async () => {
@@ -159,5 +159,19 @@ describe('sessão no iPhone', () => {
     expect(screen.getByRole('button', { name: 'Iniciar 1 sessão' })).toHaveAttribute('aria-disabled', 'true')
     await user.type(minimum(), '{Enter}')
     expect(start).not.toHaveBeenCalled()
+  })
+
+  it('troca para o Android, confere o aparelho e tira as contas do Instagram', async () => {
+    const user = await open()
+    await user.click(screen.getByRole('button', { name: 'Selecionar todas' }))
+    await user.click(screen.getByRole('button', { name: 'Android' }))
+    expect(screen.getByRole('group', { name: 'Contas (1)' })).toBeVisible()
+    expect(account('duda')).not.toBeChecked()
+    expect(screen.getByText('Instagram indisponível no Android')).toBeVisible()
+    await user.click(await screen.findByRole('button', { name: 'Iniciar 1 sessão' }))
+    await waitFor(() => expect(start).toHaveBeenCalledWith({
+      action: 'start', device: 'android', ids: [1], minutes: 10, maxMinutes: 15, prompt: defaultPrompt,
+    }))
+    expect(check.mock.calls).toEqual([['iphone'], ['android']])
   })
 })

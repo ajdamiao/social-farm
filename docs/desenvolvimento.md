@@ -7,7 +7,7 @@ A tela é React com [Vite](https://vite.dev) e React Router. O servidor é Hono 
 | Pasta | O que tem |
 | --- | --- |
 | `src/pages/`, `src/components/` | Tela. Os endereços e o que cada um carrega ficam em `src/router.tsx` |
-| `src/server/` | Banco, TikTok, arquivos e fila do iPhone. Só o Node abre estes arquivos |
+| `src/server/` | Banco, TikTok, arquivos e fila do celular. Só o Node abre estes arquivos |
 | `src/lib/`, `src/schemas/` | Funções puras e regras que os dois lados usam |
 
 - **Ler**: cada página busca os próprios dados em `/api/telas/…`, montados em `src/server/screens.ts`.
@@ -30,7 +30,7 @@ Os formulários usam React Hook Form e as regras são do Zod. Cada regra é escr
 | `persona.ts` | Persona nova, edição e fotos |
 | `account.ts` | @ ou link do perfil |
 | `warmup.ts` | Aquecimento registrado na tela ou pela API, e a regra de aquecimento |
-| `iphone.ts` | Sessão no iPhone |
+| `iphone.ts` | Sessão no celular |
 
 Para criar um formulário:
 

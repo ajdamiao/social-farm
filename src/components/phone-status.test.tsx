@@ -10,7 +10,7 @@ import { renderAt } from '@/test/render-at'
 
 const job = (values: Partial<PhoneJob>): PhoneJob => ({ id: 'a', accountId: 1, platform: 'tiktok', handle: 'bia', minutes: 5, status: 'running', detail: '', ...values })
 const batchOf = (...jobs: PhoneJob[]): PhoneBatch => ({
-  id: 'fila', created: Date.now(), minutes: 5, prompt: 'teste', jobs, stopping: false,
+  id: 'fila', created: Date.now(), device: 'iphone', minutes: 5, prompt: 'teste', jobs, stopping: false,
   active: jobs.some(({ status }) => status === 'running' || status === 'retrying' || status === 'queued'),
 })
 const watching = (): PhoneJob => job({
@@ -86,7 +86,7 @@ describe('andamento da fila', () => {
     show()
     await screen.findByText('Assistindo a @lia', { selector: '[role=status]' })
     down = true
-    expect(await screen.findByText('O painel não responde. A fila continua rodando neste Mac.', {}, { timeout: 4000 })).toBeVisible()
+    expect(await screen.findByText('O painel não responde. A fila continua rodando neste computador.', {}, { timeout: 4000 })).toBeVisible()
     down = false
     await waitFor(() => expect(screen.queryByText(/O painel não responde/)).toBeNull(), { timeout: 4000 })
     log.mockRestore()

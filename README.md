@@ -2,13 +2,14 @@
 
 <p align="center">
   Painel local de aquecimento para <strong>TikTok</strong> e <strong>Instagram</strong>.<br>
-  Veja no Mac quais contas já usou hoje e por quanto tempo.
+  Veja no computador quais contas já usou hoje e por quanto tempo.
 </p>
 
 <p align="center">
   <strong><a href="#começar">Instalar</a></strong> ·
   <a href="#primeiro-aquecimento">Aquecer</a> ·
   <a href="#sessões-no-iphone">iPhone</a> ·
+  <a href="#sessões-no-android">Android</a> ·
   <a href="#dúvidas-frequentes">Dúvidas</a>
 </p>
 
@@ -18,14 +19,14 @@
 
 Na Social Farm, uma **persona** reúne os perfis de um criador. A Lia tem um único cadastro, mesmo que publique nas duas redes.
 
-- Em **Aquecimento**, você registra o tempo de uso e os avisos de cada conta ou inicia uma sessão com o Codex no iPhone.
+- Em **Aquecimento**, você registra o tempo de uso e os avisos de cada conta ou inicia uma sessão com o Codex no celular.
 - Em **Visão geral**, você acompanha os seguidores e o desempenho dos vídeos de perfis públicos do TikTok.
 
 Você cria as contas e publica os vídeos nos próprios aplicativos. [Veja como criar seus perfis](https://gabrielbuzzi.com/farm/presente/).
 
 ## Começar
 
-O painel roda no **Mac**, sem cadastro. O iPhone e o Codex são opcionais.
+O painel roda no **Mac** ou no **Windows**, sem cadastro. O celular e o Codex são opcionais. No Windows, use o **PowerShell** no lugar do Terminal e instale o [Git](https://git-scm.com/downloads/win) e o Node.js pelos sites oficiais.
 
 ### 1. Confira o que está instalado
 
@@ -64,7 +65,7 @@ pnpm install
 pnpm dev
 ```
 
-Na primeira execução, aguarde o download do [yt-dlp](https://github.com/yt-dlp/yt-dlp), que lê os vídeos do TikTok. Quando o endereço aparecer no Terminal, abra **[http://127.0.0.1:4477](http://127.0.0.1:4477)** no navegador do Mac. Na tela **Visão geral**, você verá **Nova persona**.
+Na primeira execução, aguarde o download do [yt-dlp](https://github.com/yt-dlp/yt-dlp), que lê os vídeos do TikTok. Quando o endereço aparecer no Terminal, abra **[http://127.0.0.1:4477](http://127.0.0.1:4477)** no navegador do computador. Na tela **Visão geral**, você verá **Nova persona**.
 
 Deixe o Terminal aberto. Para encerrar o painel, pressione **Control + C**. Nas próximas vezes, basta rodar estes dois comandos.
 
@@ -104,7 +105,7 @@ pnpm configurar
 
 1. Confirme a instalação do Codex e do [iPhone CLI](https://github.com/HyunSeob/iphone-cli) se estiverem faltando. Entre na sua conta do Codex quando o navegador abrir.
 2. Quando o iPhone pedir, toque em **Confiar**, digite o código e ative o **Modo de Desenvolvedor**. Se o assistente parar, siga a instrução na tela e repita `pnpm configurar` até aparecer **Tudo pronto**.
-3. No painel, abra **Aquecimento → Iniciar sessão**. Selecione uma conta, ajuste **Minutos por conta** e descreva o tema em **Prompt de conteúdo**.
+3. No painel, abra **Aquecimento → Iniciar sessão** e escolha **iPhone**. Selecione uma conta, ajuste **Minutos por conta** e descreva o tema em **Prompt de conteúdo**.
 4. Clique em **Iniciar 1 sessão**. Deixe o iPhone desbloqueado e acompanhe a sessão pelo painel.
 
 <details>
@@ -117,6 +118,16 @@ pnpm configurar
 </details>
 
 Se você selecionar várias contas, a Farm segue a ordem de seleção, uma por vez. A fila continua mesmo se você fechar a aba ou o Terminal. Para interromper, clique em **Parar fila**. Veja [como resolver falhas e retomar a sessão](docs/iphone.md).
+
+## Sessões no Android
+
+No **Mac** ou no **Windows**, o Codex também aquece contas do **TikTok** em um Android em português. O Instagram ainda não funciona nele.
+
+1. No Android, ative a [Depuração USB](docs/android.md#preparar-o-aparelho), conecte o cabo e toque em **Permitir**.
+2. Na pasta do projeto, rode `pnpm configurar android` até aparecer **Tudo pronto**.
+3. No painel, abra **Aquecimento → Iniciar sessão** e escolha **Android**.
+
+As regras de curtidas e comentários são as mesmas do iPhone. Veja [o que muda no Android](docs/android.md).
 
 ## Dúvidas frequentes
 
@@ -174,11 +185,11 @@ Ao abrir o painel, a Farm consulta as contas de personas ativas se já passaram 
 
 ## Privacidade
 
-O painel só aceita conexões deste Mac. Ele não pede nem guarda senhas das redes ou credenciais do Codex.
+O painel só aceita conexões deste computador. Ele não pede nem guarda senhas das redes ou credenciais do Codex.
 
-Fora das [sessões no iPhone](#sessões-no-iphone), a Farm acessa o TikTok para ler perfis públicos e o GitHub para baixar o leitor de vídeos e atualizá-lo a cada 14 dias.
+Fora das sessões no [iPhone](#sessões-no-iphone) e no [Android](#sessões-no-android), a Farm acessa o TikTok para ler perfis públicos e o GitHub para baixar o leitor de vídeos e atualizá-lo a cada 14 dias.
 
-**Para fazer uma cópia de segurança**, pare a fila do iPhone, encerre o painel e copie a pasta `data/` inteira para um local seguro. Ela guarda as personas, fotos, métricas e o histórico. O Git ignora essa pasta.
+**Para fazer uma cópia de segurança**, pare a fila do celular, encerre o painel e copie a pasta `data/` inteira para um local seguro. Ela guarda as personas, fotos, métricas e o histórico. O Git ignora essa pasta.
 
 ## Desenvolvimento
 

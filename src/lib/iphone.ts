@@ -1,5 +1,12 @@
 import type { Platform } from '@/lib/platform'
 
+export const phoneDevices = { iphone: 'iPhone', android: 'Android' } as const
+
+export type PhoneDevice = keyof typeof phoneDevices
+
+/** Redes que ainda não têm sessão automática em cada celular. */
+export const unsupportedPlatforms: Record<PhoneDevice, readonly Platform[]> = { iphone: [], android: ['instagram'] }
+
 export interface PhoneAccount {
   id: number
   platform: Platform
@@ -58,6 +65,9 @@ export interface PhoneJob {
 export interface PhoneBatch {
   id: string
   created: number
+  device: PhoneDevice
+  /** Aparelho escolhido ao iniciar. Só o Android usa. */
+  serial?: string
   /** Duração fixa ou início do intervalo escolhido. */
   minutes: number
   maxMinutes?: number

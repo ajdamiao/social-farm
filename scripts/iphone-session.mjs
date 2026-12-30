@@ -8,11 +8,17 @@ import { platforms } from '../src/lib/platform.ts'
 import { dismissalOptions, isAlert, isContent, isDismissal, requiresConsent, screenKey } from './iphone-navigation.mjs'
 import * as ig from './instagram.mjs'
 import * as tiktok from './tiktok.mjs'
+import { createAndroid, toTypeable } from '../src/server/android.ts'
+import { retryBusy } from '../src/server/host.ts'
+import * as tiktokAndroid from '../src/server/tiktok-android.ts'
 
-const [directory, handle, duration, platform = 'tiktok'] = process.argv.slice(2)
+// Com o número de série de um Android, a ponte usa o adb no lugar do iph.
+const [directory, handle, duration, platform = 'tiktok', serial = ''] = process.argv.slice(2)
 if (!Object.hasOwn(platforms, platform)) throw Error('Rede desconhecida.')
 const { bundle, name: app } = platforms[platform]
 const instagram = platform === 'instagram'
+if (serial && instagram) throw Error('As sessões do Instagram ainda não funcionam no Android.')
+const android = serial ? createAndroid(serial, platform) : null
 process.chdir(directory)
 // A fila usa este número para encerrar a ponte se o Codex cair.
 writeFileSync('ponte.pid', String(process.pid))
@@ -27,7 +33,7 @@ if (existsSync('progress.json')) {
 const save = (message) => {
   if (message) progress.events.push({ at: Date.now(), message })
   writeFileSync('progress.tmp', JSON.stringify(progress))
-  renameSync('progress.tmp', 'progress.json')
+  retryBusy(() => renameSync('progress.tmp', 'progress.json'))
 }
 const check = () => {
   if (existsSync('lease') && Date.now() - statSync('lease').mtimeMs > 60000) throw Error('A fila foi encerrada.')
@@ -44,6 +50,11 @@ const readTimeout = () => fail({
 })
 const runIph = (...args) => {
   check()
+  if (android) {
+    const answer = android(...args)
+    if (args[0] === 'read' && answer.error?.code === 'ax_timeout') readTimeout()
+    return answer
+  }
   let result
   try {
     // O iph pode levar 30 s para confirmar o gesto de fechar uma janela do Instagram.
@@ -73,6 +84,7 @@ const readScreen = () => {
   return checked(state)
 }
 const profile = (els) => {
+  if (android) return tiktokAndroid.profile(els, handle)
   if (!instagram) return tiktok.profile(els, handle)
   const onProfile = ig.onProfile(els)
   if (ig.matchesProfile(els, handle)) return { onProfile }
@@ -81,6 +93,9 @@ const profile = (els) => {
     : { kind: 'profile_unconfirmed', message: `Abra o perfil de @${handle} no Instagram antes de iniciar.` }
   return { onProfile, issue }
 }
+/** O TikTok do iPhone não informa se o vídeo foi curtido. Nos outros casos, dá para conferir na própria tela. */
+const verifiable = instagram || !!android
+const currentVideo = (els) => android ? tiktokAndroid.video(els) : instagram ? ig.reel(els) : undefined
 const screen = (dismissIntro = false, recheck = false) => {
   const state = readScreen()
   if (progress.issue?.kind === 'read_failed') {
@@ -91,7 +106,7 @@ const screen = (dismissIntro = false, recheck = false) => {
   if (front?.bundle_id ? front.bundle_id !== bundle : front?.name !== app)
     throw Error(`${app} fora de foco. Abra o ${app}.`)
   const els = state.elements || []
-  const alert = els.find((e) => ((instagram && ig.isWarning(e)) || isAlert(e)) && !isContent(e, handle))
+  const alert = !(android && tiktokAndroid.showsContent(els)) && els.find((e) => ((instagram && ig.isWarning(e)) || isAlert(e)) && !isContent(e, handle))
   if (alert) {
     progress.warning = alert.label.slice(0, 300)
     save(`Aviso do ${app}. Fila interrompida.`)
@@ -172,10 +187,21 @@ const describe = (els) => ({
 })
 register('ler', `Lê a tela do ${app} em pontos. "saidas" lista botões de dispensa disponíveis para tocar pelo nome.`, {}, () =>
   describe(screen(true)))
-register('ver', `Captura visual do ${app}. Coordenadas de toque em pontos, não pixels.`, {}, () => {
+register('ver', `Captura visual do ${app}. Coordenadas de toque em pontos, não pixels.`, {}, async () => {
   screen(true)
   iph('screenshot', '-o', 'screen.png')
+  if (android) {
+    // Há Androids com telas de 1440 pixels de largura, grandes demais para enviar a cada captura.
+    const { default: sharp } = await import('sharp')
+    const image = await sharp(readFileSync('screen.png')).resize({ width: 720, withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer()
+    return { content: [{ type: 'image', mimeType: 'image/jpeg', data: image.toString('base64') }] }
+  }
   return { content: [{ type: 'image', mimeType: 'image/png', data: readFileSync('screen.png', 'base64') }] }
+})
+if (android) register('voltar', 'Aperta o botão Voltar do Android. Fecha o teclado, os comentários ou a tela atual.', {}, () => {
+  watched = ''
+  iph('back')
+  return clock()
 })
 register('iniciar', 'Confere o @ no perfil e inicia o relógio uma única vez.', {}, () => {
   const { issue } = profile(screen())
@@ -192,8 +218,8 @@ register('iniciar', 'Confere o @ no perfil e inicia o relógio uma única vez.',
   }
   return clock()
 })
-if (instagram) register('conferir', 'Após o tempo zerar, confirma novamente o perfil e informa as curtidas verificadas.', {}, () => {
-  if (clock().segundosRestantes !== 0 || !ig.matchesProfile(screen(), handle)) throw Error('Volte ao perfil correto ao final da sessão.')
+if (verifiable) register('conferir', 'Após o tempo zerar, confirma novamente o perfil e informa as curtidas verificadas.', {}, () => {
+  if (clock().segundosRestantes !== 0 || profile(screen()).issue) throw Error('Volte ao perfil correto ao final da sessão.')
   progress.verifiedAt = Date.now()
   save('Perfil e curtidas conferidos.')
   return { ...clock(), confirmedLikes: progress.likes.length }
@@ -245,6 +271,17 @@ register(
     })
     if (progress.started && hits.some((e) => e.label === 'Mudar de conta'))
       throw Error('Não troque de conta durante a sessão.')
+    if (android) {
+      if (tiktokAndroid.isAccountPicker(els)) {
+        const account = tiktokAndroid.pickAccount(els, alvo, handle, !!progress.started)
+        if (!account) throw Error(`Na lista de contas, use somente ${progress.started ? '' : `"@${handle}" ou `}"Fechar".`)
+        watched = ''
+        tapControl(account)
+        return clock()
+      }
+      if (!hits.some(isDismissal) && !tiktokAndroid.canNavigate(els, hits, !!progress.started))
+        throw Error('Toque indisponível. Confira a tela com ler e ver e procure outro caminho.')
+    }
     const picker = instagram && ig.isAccountPicker(els)
     if (hits.some(requiresConsent)) throw Error('Não aceite termos ou permissões nem abra os ajustes. Consulte as saídas em ler.')
     if (!picker && hits.some(isDismissal)) return dismiss(els, hits)
@@ -289,10 +326,12 @@ const activeScreen = () => {
 }
 register('buscar', 'Digita a busca apenas com campo de pesquisa aberto.', { tema: string }, ({ tema }) => {
   const fields = activeScreen()
-  const search = instagram ? ig.isSearch(fields) : fields.some((e) => e.role === 'search_field')
+  const search = android ? tiktokAndroid.isSearch(fields) : instagram ? ig.isSearch(fields) : fields.some((e) => e.role === 'search_field')
     && !fields.some((e) => ['text_field', 'text_view'].includes(e.role))
   if (!search) throw Error('Abra a pesquisa.')
   watched = ''
+  const filled = android && tiktokAndroid.clearSearch(fields)
+  if (filled) tapControl(filled)
   const typed = runIph('type', tema, '--submit')
   // O iph pode ter colado o texto e retido o Return. Nunca digite de novo às cegas.
   if (instagram && typed.error?.code === 'type_not_verified' && typed.sent === true && typed.submit_sent === false) {
@@ -311,7 +350,7 @@ register(
   { segundos: { type: 'integer', minimum: 1, maximum: 45 } },
   async ({ segundos }) => {
     const els = activeScreen()
-    const author = instagram ? ig.reel(els)?.author : els.find((e) => e.role === 'button' && e.label?.startsWith('@'))?.label
+    const author = verifiable ? currentVideo(els)?.author : els.find((e) => e.role === 'button' && e.label?.startsWith('@'))?.label
     if (!author) throw Error('Vídeo sem autor identificado.')
     // Continuar no mesmo vídeo não conta outro.
     if (watched !== author) progress.videos.push({ author, seconds: 0 })
@@ -337,24 +376,24 @@ const likeAttempts = new Set(
 )
 register('curtir', 'Curte vídeo após reprodução completa confirmada.', { autor: string }, async ({ autor }) => {
   const els = activeScreen()
-  const reel = instagram ? ig.reel(els) : undefined
-  const available = instagram ? reel?.author === autor && !reel.liked
+  const reel = currentVideo(els)
+  const available = verifiable ? reel?.author === autor && !reel.liked
     : els.some((e) => e.role === 'button' && e.label === autor && autor.startsWith('@'))
       && els.some((e) => /^Curtir vídeo/i.test(e.label))
   if (!available || watched !== autor || likeAttempts.size >= 5 || likeAttempts.has(autor))
     throw Error('Curtida indisponível.')
   likeAttempts.add(autor)
   save(likeRequest + autor)
-  if (instagram) {
+  if (verifiable) {
     tapControl(reel.like)
     await wait(600)
-    const after = ig.reel(screen())
+    const after = currentVideo(screen())
     if (after?.author !== autor || !after.liked) throw Error('Curtida não confirmada. Não repita o toque.')
   } else {
     iph('tap', 'role=button label~="Curtir vídeo"', '--no-wait')
   }
   progress.likes.push(autor)
-  save(instagram ? 'Curtida confirmada em ' + autor : undefined)
+  save(verifiable ? 'Curtida confirmada em ' + autor : undefined)
   return clock()
 })
 const postInstagramComment = async (comments, message) => {
@@ -383,17 +422,36 @@ const postInstagramComment = async (comments, message) => {
   active()
   tapControl(publish)
 }
+const postAndroidComment = async (comments, message) => {
+  tapControl(comments)
+  watched = ''
+  await wait(1500)
+  const field = tiktokAndroid.emptyCommentField(activeScreen())
+  if (!field) throw Error('Campo de comentário ausente ou com rascunho.')
+  iph('tap', 'role=text_field')
+  await wait(900)
+  if (!tiktokAndroid.emptyCommentField(activeScreen())?.focused) throw Error('O campo de comentário não recebeu o foco.')
+  iph('type', message)
+  const publish = tiktokAndroid.publishButton(screen(), message)
+  if (!publish) throw Error('Não conferi o rascunho ou o botão de publicar.')
+  active()
+  const { x, y, w, h } = publish.frame
+  iph('tap', `${Math.round(x + w / 2)},${Math.round(y + h / 2)}`)
+}
 register(
   'comentar',
-  'Solicita aprovação no painel. Só digita e envia o texto após aprovação. Feche os comentários e volte ao vídeo antes de chamar.',
+  'Solicita aprovação no painel. Só digita e envia o texto após aprovação. Feche os comentários e volte ao vídeo antes de chamar.' +
+    (android ? ' Escreva sem emojis.' : ''),
   { autor: string, legenda: string, comentario: string },
-  async (data) => {
+  async (suggestion) => {
+    // Quem aprova precisa ver exatamente o texto que o Android consegue digitar.
+    const data = android ? { ...suggestion, comentario: toTypeable(suggestion.comentario) } : suggestion
     active()
     if (progress.comments.length >= 2) throw Error('Limite de sugestões atingido.')
     const verify = () => {
       const els = activeScreen()
-      const reel = instagram ? ig.reel(els) : undefined
-      const correctVideo = instagram ? reel?.author === data.autor
+      const reel = currentVideo(els)
+      const correctVideo = verifiable ? reel?.author === data.autor
         : els.some((e) => e.label === data.autor) && els.some((e) => e.role === 'text_field')
       if (
         watched !== data.autor ||
@@ -422,6 +480,8 @@ register(
     const comments = verify()
     if (instagram) {
       await postInstagramComment(comments, data.comentario)
+    } else if (android) {
+      await postAndroidComment(comments, data.comentario)
     } else {
       iph('tap', 'role=text_field', '--no-wait')
       if (iph('type', data.comentario).value !== data.comentario) throw Error('Texto divergente. Revise o rascunho.')
@@ -429,7 +489,7 @@ register(
       iph('tap', 'role=button label="Publicar comentário"', '--no-wait')
     }
     await wait(1500)
-    if (!instagram && screen().some((e) => e.label?.startsWith('Leia ou adicione comentários'))) {
+    if (!verifiable && screen().some((e) => e.label?.startsWith('Leia ou adicione comentários'))) {
       iph('tap', 'role=button label~="Leia ou adicione comentários"', '--no-wait')
       await wait(1200)
     }

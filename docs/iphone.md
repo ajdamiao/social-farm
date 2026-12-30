@@ -1,5 +1,7 @@
 # Sessões no iPhone
 
+A fila, as tentativas e as aprovações valem também para o Android. Veja [o que muda no Android](android.md).
+
 Prepare o Codex e o iPhone com `pnpm configurar`. Se o aparelho não responder, confira com `iph doctor`, sempre com a fila parada. O painel usa o iPhone padrão do `iph`. Deixe-o desbloqueado, com as contas já conectadas nos respectivos apps e livre para uso exclusivo da fila.
 
 Em **Aquecimento → Iniciar sessão**, selecione as contas e ajuste o prompt. Em **Minutos por conta**, arraste os dois controles da barra ou digite os valores nas pontas. O intervalo precisa ter pelo menos 1 minuto de diferença. O painel sorteia uma duração por conta, incluindo os extremos. A escala aumenta ao chegar ao fim da barra. Para navegar por exatamente 3 minutos em cada conta, marque **Tempo fixo** e escolha `3`.

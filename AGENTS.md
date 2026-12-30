@@ -10,6 +10,11 @@ Painel local, sem deploy e sem login. Veja o README para o funcionamento.
 4. No iPhone, quem toca em Confiar, digita o código e liga o Modo de Desenvolvedor é o usuário. `iph doctor` devolve em `checks[].user_action` o que falta fazer.
 5. Rode `pnpm dev` e abra http://127.0.0.1:4477. Os passos 2 a 4 só são necessários para as sessões no iPhone.
 
+## Configurar o Android (Mac ou Windows)
+
+1. Rode `pnpm install` e `pnpm configurar android`. Como no iPhone, ele mostra um item por vez e você pede a confirmação antes de instalar.
+2. No celular, quem liga a Depuração USB e toca em Permitir é o usuário. O passo a passo está em `docs/android.md`.
+
 ## Regras do código
 
 - Vite 8, React Router 8 (modo data), Hono, Tailwind 4, shadcn/ui, React Hook Form, Zod, `node:sqlite`. Não migre para Next.js. A documentação do React Router está em `node_modules/react-router/docs/`.
@@ -24,4 +29,5 @@ Painel local, sem deploy e sem login. Veja o README para o funcionamento.
 - O TikTok responde 429 com muitas leituras seguidas. Não aumente a concorrência nem os limites de `src/server/sync.ts` sem testar com uma conta de mais de 150 vídeos.
 - Mudança de esquema: `CREATE TABLE IF NOT EXISTS` não altera tabelas existentes; acrescente no fim de `MIGRATIONS` em `src/server/db.ts`, copie `data/ugc.db` antes e reinicie o painel (a conexão fica aberta entre recarregamentos).
 - Fila do iPhone: roda em `scripts/iphone-worker.mjs`, um processo solto que abre `src/server/` direto pelo Node, sem o Vite. Nesses módulos, não use `import.meta.env`, `enum` nem import de pasta. Editar a fila só vale para a próxima execução ou retomada. Já a ponte (`scripts/iphone-session.mjs` e o que ela importa) é recarregada a cada tentativa: com a fila ativa, teste numa cópia e troque os arquivos prontos. Não rode `iph doctor` nem `iph setup` com a fila ativa: eles enviam gestos ao iPhone.
+- Android: `src/server/android.ts` responde aos mesmos comandos do `iph` pelo `adb`, e `src/server/tiktok-android.ts` reconhece as telas. A ponte abre os dois direto pelo Node: use só imports relativos com `.ts`. O que muda por sistema operacional fica em `src/server/host.ts` e o que muda por celular, em `src/server/phone-device.ts`. Se editar `scripts/android-reader/ScreenReader.java`, compile de novo o `.jar`.
 - Aquecimento: a regra está em `src/lib/warmup.ts`. Depois de aquecer uma conta, registre em `POST /api/aquecimentos` (exemplo em `docs/iphone.md`) só o que foi de fato feito, com avisos do TikTok.

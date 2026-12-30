@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { type PhoneDevice, phoneDevices } from '@/lib/iphone'
 import { idSchema } from '@/schemas/id'
 import { sessionMinutesSchema } from '@/schemas/warmup'
 
@@ -14,7 +15,10 @@ export const phoneDurationSchema = z.object({
   error: 'O máximo deve ser pelo menos 1 minuto maior que o mínimo.',
 })
 
+export const phoneDeviceSchema = z.enum(Object.keys(phoneDevices) as [PhoneDevice, ...PhoneDevice[]])
+
 export const phoneSessionSchema = phoneDurationSchema.safeExtend({
+  device: phoneDeviceSchema.default('iphone'),
   ids: z.array(idSchema)
     .min(1, 'Selecione pelo menos uma conta.')
     .max(100, 'Selecione até 100 contas.')

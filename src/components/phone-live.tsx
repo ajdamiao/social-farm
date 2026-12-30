@@ -7,7 +7,7 @@ import { Portrait } from '@/components/portrait'
 import { Stat } from '@/components/stat'
 import { Button } from '@/components/ui/button'
 import { accountLabel, formatCount, formatDuration } from '@/lib/format'
-import { phoneRetryDelays, type PhoneBatch, type PhoneJob, type Suggestion } from '@/lib/iphone'
+import { phoneDevices, phoneRetryDelays, type PhoneBatch, type PhoneJob, type Suggestion } from '@/lib/iphone'
 import { type PhoneMoment, type PhoneStage, phoneMoment } from '@/lib/phone-progress'
 import { cn } from '@/lib/utils'
 import type { WarmupOverview } from '@/server/warmup-overview'
@@ -97,13 +97,13 @@ interface PhoneLiveProps {
   warmup: WarmupOverview | undefined
 }
 
-/** A conta que está no iPhone agora: a tela, o que está acontecendo e o que já foi feito. */
+/** A conta que está no celular agora: a tela, o que está acontecendo e o que já foi feito. */
 export const PhoneLive = ({ batch, job, warmup }: PhoneLiveProps): ReactNode => {
   const moment = phoneMoment(job, useNow())
   const attempt = job.attempt && job.attempt > 1 ? `Tentativa ${job.attempt} de ${job.maxAttempts ?? phoneRetryDelays.length + 1} · ` : ''
   return (
     <div className="grid gap-6 @2xl/main:grid-cols-[13rem_minmax(0,1fr)] @2xl/main:gap-8">
-      <PhoneScreen className="mx-auto w-52" />
+      <PhoneScreen name={phoneDevices[batch.device]} className="mx-auto w-52" />
       <div className="flex min-w-0 flex-col gap-5">
         <div className="flex items-center justify-between gap-4">
           <PhoneProfile job={job} warmup={warmup} className="size-12" />

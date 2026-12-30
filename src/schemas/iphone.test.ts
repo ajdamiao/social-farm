@@ -7,7 +7,11 @@ const messages = (change: object): string[] =>
 
 describe('phoneSessionSchema', () => {
   it('mantém a ordem das contas e converte os minutos', () => {
-    expect(phoneSessionSchema.parse({ ...session, ids: [2, 1] })).toEqual({ ids: [2, 1], minutes: 12, prompt: 'enxoval' })
+    expect(phoneSessionSchema.parse({ ...session, ids: [2, 1] })).toEqual({ device: 'iphone', ids: [2, 1], minutes: 12, prompt: 'enxoval' })
+  })
+  it('usa o iPhone quando o celular não é informado e recusa outros aparelhos', () => {
+    expect(phoneSessionSchema.parse({ ...session, device: 'android' }).device).toBe('android')
+    expect(phoneSessionSchema.safeParse({ ...session, device: 'tablet' }).success).toBe(false)
   })
   it('aceita duração fixa ou um intervalo de minutos inteiros sem teto', () => {
     expect(phoneSessionSchema.parse({ ...session, minutes: '3', maxMinutes: '' }).maxMinutes).toBeUndefined()

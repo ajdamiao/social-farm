@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { FieldError } from '@/components/ui/field'
 import { formatDuration, formatMinutes, formatPostDate, formatTime } from '@/lib/format'
-import { phoneRetryDelays, type PhoneJob } from '@/lib/iphone'
+import { phoneDevices, phoneRetryDelays, type PhoneJob } from '@/lib/iphone'
 import { cn } from '@/lib/utils'
 import type { WarmupOverview } from '@/server/warmup-overview'
 
@@ -66,10 +66,10 @@ interface PhoneStatusProps {
   warmups: WarmupOverview[]
 }
 
-/** Andamento da fila do iPhone ou o resultado da última vez que ela rodou. */
+/** Andamento da fila do celular ou o resultado da última vez que ela rodou. */
 export const PhoneStatus = ({ warmups }: PhoneStatusProps): ReactNode => {
   const { batch, active, completed, busy, error, offline, send } = usePhoneQueue()
-  const problem = offline ? `O painel não responde. ${active ? 'A fila continua rodando neste Mac.' : 'Confira se ele está aberto no terminal.'}` : error
+  const problem = offline ? `O painel não responde. ${active ? 'A fila continua rodando neste computador.' : 'Confira se ele está aberto no terminal.'}` : error
   if (!batch) return problem && <FieldError>{problem}</FieldError>
   const running = active ? batch.jobs.find(({ status }) => status === 'running') : undefined
   const others = batch.jobs.filter((job) => job !== running)
@@ -79,7 +79,7 @@ export const PhoneStatus = ({ warmups }: PhoneStatusProps): ReactNode => {
       <CardHeader className="flex flex-wrap justify-between gap-3">
         <CardTitle>
           <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {active ? 'Fila do iPhone' : 'Última execução no iPhone'}
+            {active ? 'Fila do' : 'Última execução no'} {phoneDevices[batch.device]}
             <span className="font-sans text-sm font-semibold tracking-normal text-muted-foreground tabular-nums">
               {completed} de {batch.jobs.length} {batch.jobs.length === 1 ? 'concluída' : 'concluídas'}
             </span>
