@@ -1,4 +1,4 @@
-import { ChevronDownIcon, PlusIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
+import { PlusIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
 import { type KeyboardEvent, type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type Control, useController, useFormState, useWatch } from 'react-hook-form'
 import { ChoiceField } from '@/components/form/choice-field'
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { saveScheduleAction } from '@/lib/actions'
 import { type AgentId, type AgentProblems, agentIds, agents } from '@/lib/agent'
@@ -274,42 +275,26 @@ const describeDuration = (values: Pick<ScheduleInput, 'minutes' | 'maxMinutes'>)
   const duration = phoneDurationSchema.safeParse(values)
   if (!duration.success) return 'duração inválida'
   const { minutes, maxMinutes } = duration.data
-  return maxMinutes === undefined ? `${minutes} min` : `${minutes} a ${maxMinutes} min`
+  return `${maxMinutes === undefined ? minutes : `${minutes} a ${maxMinutes}`} min por conta`
 }
 
-/** Guarda o que quase ninguém muda. Fechado, mostra os valores em uma linha. */
-const MoreOptions = ({ control }: FieldProps): ReactNode => {
-  const [agent, minutes, maxMinutes, late] = useWatch({ control, name: ['agent', 'minutes', 'maxMinutes', 'late'] })
-  const { errors } = useFormState({ control, name: ['agent', 'minutes', 'maxMinutes', 'late'] })
-  const [opened, setOpened] = useState(false)
-  const contentId = useId()
-  // Um erro escondido impediria salvar sem dizer onde está.
-  const open = opened || !!(errors.agent ?? errors.minutes ?? errors.maxMinutes ?? errors.late)
-  return (
-    <div className="grid gap-4">
-      <Button type="button" variant="outline" className="h-11 w-full justify-start gap-2.5 px-3 md:h-11" aria-expanded={open} aria-controls={contentId} onClick={() => setOpened(!open)}>
-        <span className="font-semibold">Mais opções</span>
-        {!open && (
-          <span className="min-w-0 flex-1 truncate text-right text-[13px] font-normal text-muted-foreground">
-            {agents[agent].name} · {describeDuration({ minutes, maxMinutes })} · {lateSummaries[late]}
-          </span>
-        )}
-        <ChevronDownIcon aria-hidden className={cn('ml-auto text-muted-foreground transition-transform', open && 'rotate-180')} />
-      </Button>
-      {open && (
-        <div id={contentId} className="grid gap-4">
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-4">
-            <ChoiceField control={control} name="agent" label="Quem conduz" options={agentOptions} />
-            <DurationField control={control} />
-          </div>
-          <LateField control={control} />
-          <CheckField control={control} name="notify" label="Avisar no Mac se falhar ou for perdida" />
-          <CheckField control={control} name="stopWhenWarm" label="Encerrar quando todos os perfis aquecerem" />
-        </div>
-      )}
+/** O que quase ninguém muda fica na segunda aba. O resumo da janela mostra esses valores em uma linha. */
+const describeSettings = ({ agent, late, ...duration }: Pick<ScheduleInput, 'agent' | 'minutes' | 'maxMinutes' | 'late'>): string =>
+  `${agents[agent].name} · ${describeDuration(duration)} · ${lateSummaries[late]}`
+
+const SettingsFields = ({ control }: FieldProps): ReactNode => (
+  <>
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-4">
+      <ChoiceField control={control} name="agent" label="Quem conduz" options={agentOptions} />
+      <DurationField control={control} />
     </div>
-  )
-}
+    <LateField control={control} />
+    <div className="grid gap-3">
+      <CheckField control={control} name="notify" label="Avisar no Mac se falhar ou for perdida" />
+      <CheckField control={control} name="stopWhenWarm" label="Encerrar quando todos os perfis aquecerem" />
+    </div>
+  </>
+)
 
 const lateEffects: Record<LatePolicy, string> = {
   wait: 'A execução espera a outra terminar, por até 30 min.',
@@ -380,10 +365,37 @@ const Summary = ({ control, devices, others, problems }: SummaryProps): ReactNod
             ? 'Nenhum perfil para rodar agora'
             : `${upcoming.length > 0 ? `Próximas: ${upcoming.join(' · ')}` : 'Sem próximas execuções'}${device && devices.length > 1 ? ` · ${device.name}` : ''}`}
         </span>
+        <span className="text-[13px] text-pretty text-muted-foreground">{describeSettings({ agent, minutes, maxMinutes, late })}</span>
       </p>
     </div>
   )
 }
+
+const tabIds = ['schedule', 'settings'] as const
+type TabId = (typeof tabIds)[number]
+const tabNames: Record<TabId, string> = { schedule: 'Dias e perfis', settings: 'Configurações' }
+
+interface TabPanelProps {
+  id: TabId
+  active: TabId
+  children: ReactNode
+}
+
+/**
+ * As duas abas ocupam o mesmo espaço, e a fechada só fica invisível. Assim a janela mantém a altura
+ * e as abas não saem de baixo do cursor ao trocar. O painel fechado continua inerte e fora da leitura de tela.
+ */
+const TabPanel = ({ id, active, children }: TabPanelProps): ReactNode => (
+  <TabsContent
+    value={id}
+    keepMounted
+    hidden={false}
+    aria-hidden={id !== active}
+    className="col-start-1 row-start-1 flex min-w-0 flex-col gap-5 data-hidden:invisible"
+  >
+    {children}
+  </TabsContent>
+)
 
 interface ScheduleFormProps {
   /** Sem agendamento, cria um novo. */
@@ -431,16 +443,47 @@ const ScheduleForm = ({ schedule, devices, schedules, onSaved }: ScheduleFormPro
     if (!schedule && !agentChosen && ready) chooseAgent(ready)
   }, [check, schedule, agentChosen, chooseAgent])
 
+  const [tab, setTab] = useState<TabId>('schedule')
+  const { errors, submitCount } = useFormState({ control: form.control })
+  const wrong: Record<TabId, boolean> = {
+    schedule: !!(errors.days ?? errors.times ?? errors.deviceId ?? errors.accountIds),
+    settings: !!(errors.agent ?? errors.minutes ?? errors.maxMinutes ?? errors.late),
+  }
+  // Um erro na aba fechada impediria salvar sem dizer onde está. Depois de cada tentativa, a janela vai até ele.
+  const checked = useRef(0)
+  useEffect(() => {
+    if (submitCount === checked.current) return
+    checked.current = submitCount
+    const other = tab === 'schedule' ? 'settings' : 'schedule'
+    if (!wrong[tab] && wrong[other]) setTab(other)
+  }, [submitCount, tab, wrong.schedule, wrong.settings])
+
   return (
     <DialogForm
       form={form}
       submitLabel="Salvar agendamento"
       summary={<Summary control={form.control} devices={devices} others={others} problems={check?.problems ?? null} />}
     >
-      <DaysField control={form.control} />
-      <TimesField control={form.control} />
-      <AccountsField control={form.control} devices={devices} />
-      <MoreOptions control={form.control} />
+      <Tabs value={tab} onValueChange={(value: TabId) => setTab(value)} className="gap-4">
+        <TabsList className="w-full group-data-horizontal/tabs:h-10">
+          {tabIds.map((id) => (
+            <TabsTrigger key={id} value={id}>
+              {tabNames[id]}
+              {wrong[id] && <span role="img" aria-label="tem erro" className="size-1.5 rounded-full bg-destructive" />}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <div className="grid">
+          <TabPanel id="schedule" active={tab}>
+            <DaysField control={form.control} />
+            <TimesField control={form.control} />
+            <AccountsField control={form.control} devices={devices} />
+          </TabPanel>
+          <TabPanel id="settings" active={tab}>
+            <SettingsFields control={form.control} />
+          </TabPanel>
+        </div>
+      </Tabs>
     </DialogForm>
   )
 }
