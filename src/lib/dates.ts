@@ -8,7 +8,7 @@ export const toDay = (date: Date): string => {
   return `${date.getFullYear()}-${month}-${day}`
 }
 
-/** Formato do campo datetime-local, no horário deste Mac. */
+/** Formato do campo datetime-local, no horário deste computador. */
 export const toDateTimeInput = (date: Date): string =>
   `${toDay(date)}T${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 

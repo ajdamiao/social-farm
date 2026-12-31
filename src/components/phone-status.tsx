@@ -69,7 +69,7 @@ interface PhoneStatusProps {
 /** Andamento da fila ou o resultado da última vez que ela rodou. */
 export const PhoneStatus = ({ warmups }: PhoneStatusProps): ReactNode => {
   const { batch, active, completed, busy, error, offline, send } = usePhoneQueue()
-  const problem = offline ? `O painel não responde. ${active ? 'A fila continua rodando neste Mac.' : 'Confira se ele está aberto no terminal.'}` : error
+  const problem = offline ? `O painel não responde. ${active ? 'A fila continua rodando neste computador.' : 'Confira se ele está aberto no terminal.'}` : error
   if (!batch) return problem && <FieldError>{problem}</FieldError>
   const running = active ? batch.jobs.find(({ status }) => status === 'running') : undefined
   const others = batch.jobs.filter((job) => job !== running)
