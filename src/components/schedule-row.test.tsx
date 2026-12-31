@@ -25,7 +25,7 @@ const show = (change: Partial<Planned> = {}, page: Partial<AgendaScreen> = {}): 
     id: 1, deviceIds: [1], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [1, 2, 3, 4], agent: 'codex', minutes: 10, maxMinutes: 15,
     late: 'wait', notify: true, stopWhenWarm: true, enabled: true, skipAt: null, checkedAt: 0, ended: false, timeAccounts: {}, ...change,
   }
-  const agenda: AgendaScreen = { schedules: [schedule], devices, runs: [], alert: null, latestBatchId: null, queueActive: false, ...page }
+  const agenda: AgendaScreen = { schedules: [schedule], devices, runs: [], alert: null, latestBatchId: null, queueActive: false, rows: [], ...page }
   renderAt(<TooltipProvider><ul><ScheduleRow schedule={schedule} screen={agenda} now={now} /></ul></TooltipProvider>)
   return screen.getByRole('listitem')
 }

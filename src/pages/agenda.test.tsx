@@ -119,6 +119,16 @@ describe('página da agenda', () => {
     expect(screen.getByText('Marque as contas de um celular para agendar as sessões dele.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Ver aparelhos' })).toHaveAttribute('href', '/aparelhos')
     expect(screen.queryByRole('button', { name: 'Novo agendamento' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Contas na semana' })).toBeVisible()
+  })
+
+  it('mostra os agendamentos e, abaixo, a semana de cada conta', async () => {
+    create()
+    await show()
+    expect(weekdaysRow()).toBeVisible()
+    const accounts = within(screen.getByRole('region', { name: 'Contas na semana' }))
+    expect(accounts.getAllByText(/^@/).map((handle) => handle.textContent)).toEqual(['TikTok @ana.fit', 'TikTok @bia.viaja', 'TikTok @clara.dicas', 'TikTok @nina.organiza'])
+    expect(accounts.getByRole('button', { name: /^Agendar postagem/ })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('sem agendamentos, convida a criar o primeiro e mostra ele depois de salvo', async () => {
@@ -200,7 +210,7 @@ describe('página da agenda', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('Perdida. O Mac estava dormindo.')
     await user.keyboard('{Escape}')
     await user.click(screen.getByRole('button', { name: 'Hoje, 09:00 · iPhone 16: Feita · 2 de 2' }))
-    expect(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Ver o log em Aquecimento' })).toHaveAttribute('href', '/aquecimento')
+    expect(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Ver o log em Hoje' })).toHaveAttribute('href', '/')
   })
 
   it('avisa da execução perdida e dispensa o aviso', async () => {
@@ -443,7 +453,7 @@ describe('página da agenda', () => {
       await user.click(within(weekdaysRow()).getByRole('button', { name: 'Rodar agora' }))
       await waitFor(() => expect(live()).toHaveTextContent('Rodando agora · execução das 13:00 no iPhone 16'))
       expect(live()).toHaveTextContent('Preparando a próxima conta · 0 feitas')
-      expect(within(live()!).getByRole('button', { name: 'Acompanhar em Aquecimento' })).toHaveAttribute('href', '/aquecimento')
+      expect(within(live()!).getByRole('button', { name: 'Acompanhar em Hoje' })).toHaveAttribute('href', '/')
       expect(screen.getByRole('progressbar', { name: 'Contas feitas' })).toHaveAttribute('aria-valuenow', '0')
       expect(weekdaysRow()).toHaveTextContent('Rodando agora · 0 de 2')
 
@@ -474,12 +484,12 @@ describe('página da agenda', () => {
       expect(screen.queryByRole('progressbar')).toBeNull()
     })
 
-    it('explica por que nada roda quando a fila foi aberta em Aquecimento', async () => {
+    it('explica por que nada roda quando a fila foi aberta em Hoje', async () => {
       create()
       getDb().prepare('INSERT INTO phone_batches VALUES (?,1,?,?)').run('manual', Date.now(), JSON.stringify({ id: 'manual', jobs: [{ id: 'conta', status: 'running' }], active: true, pid: process.pid }))
       await show()
       expect(live()).toHaveTextContent('Outra fila está rodando. As execuções agendadas esperam ela terminar.')
-      expect(within(live()!).getByRole('button', { name: 'Acompanhar em Aquecimento' })).toHaveAttribute('href', '/aquecimento')
+      expect(within(live()!).getByRole('button', { name: 'Acompanhar em Hoje' })).toHaveAttribute('href', '/')
       expect(within(weekdaysRow()).getByRole('button', { name: 'Rodar agora' })).toHaveAttribute('aria-disabled', 'true')
     })
   })
@@ -572,7 +582,7 @@ describe('página da agenda', () => {
     const lost = { ...store.getSchedule(create())!, deviceIds: [999], ended: false }
     const noDate = { ...store.getSchedule(create({ times: ['11:00'] }))!, days: [], ended: false }
     const [first] = (await loadScreen<AgendaScreen>('/agenda', new AbortController().signal)).devices
-    const page: AgendaScreen = { schedules: [lost, noDate], devices: [first!], runs: [], alert: null, latestBatchId: null, queueActive: false }
+    const page: AgendaScreen = { schedules: [lost, noDate], devices: [first!], runs: [], alert: null, latestBatchId: null, queueActive: false, rows: [] }
     const router = createMemoryRouter([{ path: '/agenda', loader: () => page, Component: AgendaPage, HydrateFallback: () => null }], { initialEntries: ['/agenda'] })
     render(<TooltipProvider><RouterProvider router={router} /></TooltipProvider>)
     await screen.findByRole('heading', { name: 'Agenda', level: 1 })
