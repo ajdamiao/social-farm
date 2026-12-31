@@ -1,13 +1,14 @@
 import type { ConnectedDevice, Device } from '@/lib/device'
 import type { PhoneAccount } from '@/lib/iphone'
 import type { Platform } from '@/lib/platform'
+import { type Schedule, type ScheduleRun, startOfWeek } from '@/lib/schedule'
 import type { WarmupRule } from '@/lib/types'
 import type { WarmupState } from '@/lib/warmup'
 import { connectedDevices, matchDevices } from '@/server/devices'
-import { phoneAccount } from '@/server/iphone-runner'
+import { latestBatch, phoneAccount } from '@/server/iphone-runner'
 import { type Navigation, getNavigation } from '@/server/navigation'
 import { type PersonaOverview, listOverviews, listStaleAccountIds } from '@/server/overview'
-import { listDevices } from '@/server/store'
+import { latestScheduleAlert, listDevices, listScheduleRuns, listSchedules } from '@/server/store'
 import { type WarmupOverview, listWarmups, needsWarmupToday } from '@/server/warmup-overview'
 
 // O que cada tela recebe. Tudo aqui vira JSON, então nada de Date ou Map.
@@ -112,5 +113,53 @@ export const devicesScreen = async (): Promise<DevicesScreen> => {
       connected: saved.has(device.id),
       problem: saved.get(device.id)?.problem ?? null,
     })),
+  }
+}
+
+export interface AgendaDevice extends Device {
+  connected: boolean
+  /** O que falta fazer no aparelho para usar. */
+  problem: string | null
+  /** Contas ligadas a este aparelho, com o motivo de cada uma que hoje ficaria de fora. */
+  accounts: PhoneAccount[]
+}
+
+export interface AgendaScreen {
+  /** `ended`: o agendamento se desligou sozinho porque todos os perfis aqueceram. */
+  schedules: (Schedule & { ended: boolean })[]
+  devices: AgendaDevice[]
+  /** Execuções desta semana, a partir de segunda. */
+  runs: ScheduleRun[]
+  /** A execução perdida ou com falha que ainda pede atenção. */
+  alert: ScheduleRun | null
+  /** A fila que a tela de aquecimento mostra, para ligar a execução ao log. */
+  latestBatchId: string | null
+  queueActive: boolean
+}
+
+const ALERT_DAYS = 7
+
+export const agendaScreen = async (now = new Date()): Promise<AgendaScreen> => {
+  const devices = listDevices()
+  const { saved } = matchDevices(devices, await connectedDevices())
+  const { warmups } = listWarmups()
+  const accounts = warmups.map(phoneAccount)
+  const warm = new Set(warmups.filter(({ assessment }) => assessment.state === 'warm').map(({ account }) => account.id))
+  const batch = latestBatch()
+  return {
+    schedules: listSchedules().map((schedule) => ({
+      ...schedule,
+      ended: !schedule.enabled && schedule.stopWhenWarm && schedule.accountIds.every((id) => warm.has(id)),
+    })),
+    devices: devices.map((device) => ({
+      ...device,
+      connected: saved.has(device.id),
+      problem: saved.get(device.id)?.problem ?? null,
+      accounts: accounts.filter((account) => account.device?.id === device.id),
+    })),
+    runs: listScheduleRuns(startOfWeek(now).getTime() / 1000),
+    alert: latestScheduleAlert(Math.floor(now.getTime() / 1000) - ALERT_DAYS * 24 * 3600),
+    latestBatchId: batch?.id ?? null,
+    queueActive: batch?.active ?? false,
   }
 }

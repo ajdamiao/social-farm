@@ -142,6 +142,15 @@ pnpm configurar
 
 Se você selecionar várias contas, a Farm segue a ordem de seleção, uma por vez. A fila continua mesmo se você fechar a aba ou o Terminal. Para interromper, clique em **Parar fila**. Veja [como resolver falhas e retomar a sessão](docs/iphone.md) e [o que muda no Android](docs/android.md).
 
+### Agendar as sessões
+
+Em **Agenda → Novo agendamento**, escolha os dias da semana, os horários, o celular e os perfis. Na hora marcada, a Farm abre a fila sozinha, com o mesmo roteiro de **Iniciar sessão**. Em **Mais opções** ficam a IA que conduz, os minutos por conta e o que fazer quando o horário passa.
+
+- O agendamento só roda com o **painel aberto** (`pnpm start`), o **Mac acordado** e o **celular no cabo e desbloqueado**. - Só uma fila roda por vez. Se o horário chegar com outra fila em andamento ou com o Mac dormindo, a execução espera até 30 minutos, espera o quanto for ou é pulada, conforme **Se o horário passar**. O que não rodou aparece como **Perdida**, com o botão **Rodar agora**.
+- Conta pausada, com aviso recente, já aquecida ou que já fez 2 sessões no dia fica de fora daquela execução.
+- **Pular esta** cancela só a próxima execução. O interruptor pausa o agendamento inteiro.
+- Remover um celular em **Aparelhos** exclui os agendamentos dele.
+
 ## Dúvidas frequentes
 
 <details>

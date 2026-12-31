@@ -7,7 +7,12 @@ import { postWarmup } from '@/server/routes/aquecimentos'
 import { getPhone, getPhoneLog, getPhoneScreen, postPhone } from '@/server/routes/iphone'
 import { getMedia } from '@/server/routes/media'
 import { postSync } from '@/server/routes/sync'
-import { devicesScreen, homeScreen, panelScreen, personaScreen, warmupAccountScreen, warmupScreen } from '@/server/screens'
+import {
+  agendaScreen, devicesScreen, homeScreen, panelScreen, personaScreen, warmupAccountScreen, warmupScreen,
+} from '@/server/screens'
+
+/** O painel chama de tempos em tempos enquanto está aberto. Veja `vite.config.ts`. */
+export { runSchedules } from '@/server/scheduler'
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost'])
 
@@ -30,6 +35,7 @@ app.get('/api/telas/inicio', (context) => screen(homeScreen(daysOf(context))))
 app.get('/api/telas/personas/:id', (context) => screen(personaScreen(context.req.param('id'), daysOf(context))))
 app.get('/api/telas/aquecimento', () => screen(warmupScreen()))
 app.get('/api/telas/aparelhos', async () => screen(await devicesScreen()))
+app.get('/api/telas/agenda', async () => screen(await agendaScreen()))
 app.get('/api/telas/aquecimento/:id', ({ req }) => screen(warmupAccountScreen(req.param('id'))))
 
 /** Muda quando o painel fecha e abre de novo; a tela usa para saber que a atualização terminou. */
