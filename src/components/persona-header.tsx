@@ -40,7 +40,7 @@ export const PersonaHeader = ({ persona, portrait, warmups, currentPath }: Perso
   return (
     <div className={cn('panel flex flex-col gap-4 px-4 pt-4 @xl/main:px-5 @xl/main:pt-5', tabs.length === 1 && 'pb-5')}>
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 @xl/main:items-start @xl/main:gap-x-5">
-        <div className={cn('h-16 w-13 overflow-hidden rounded-xl @xl/main:row-span-2 @xl/main:h-24 @xl/main:w-20', persona.status === 'paused' && 'opacity-70 grayscale')}>
+        <div className={cn('h-16 w-13 overflow-hidden rounded-xl @xl/main:row-span-2 @xl/main:h-24 @xl/main:w-20', persona.status === 'paused' && 'opacity-70 grayscale dark:opacity-90')}>
           <Portrait personaId={persona.id} name={persona.name} file={portrait} className="rounded-xl" />
         </div>
         <h1 className="font-heading text-xl leading-tight font-bold tracking-[-0.03em] wrap-anywhere @xl/main:self-end @xl/main:text-2xl">{persona.name}</h1>

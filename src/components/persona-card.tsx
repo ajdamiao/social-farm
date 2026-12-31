@@ -39,7 +39,7 @@ export const PersonaCard = ({ overview, period, warmup }: PersonaCardProps): Rea
       !hasMetrics && 'self-start',
     )}>
       <div className="flex min-h-16 items-center gap-3">
-        <div className={cn('size-14 shrink-0 overflow-hidden rounded-xl', paused && 'opacity-60 grayscale')}>
+        <div className={cn('size-14 shrink-0 overflow-hidden rounded-xl', paused && 'opacity-60 grayscale dark:opacity-90')}>
           <Portrait personaId={persona.id} name={persona.name} file={portrait} className="rounded-xl" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
