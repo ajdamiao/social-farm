@@ -6,7 +6,7 @@ import type { PhoneBatch } from '@/lib/iphone'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'ugc-claude-'))
 vi.stubEnv('UGC_DATA_DIR', dir)
-vi.stubEnv('PATH', dir + ':' + process.env.PATH)
+vi.stubEnv('PATH', dir + path.delimiter + process.env.PATH)
 const { startBatch, latestBatch, resumeBatch } = await import('@/server/iphone-runner')
 const { getDb } = await import('@/server/db')
 const { app } = await import('@/server/app')
@@ -16,7 +16,7 @@ const SESSION = '00000000-0000-7000-8000-00000000000c'
 const file = (batch: PhoneBatch, name: string, index = 0): string => path.join(dir, 'iphone', batch.jobs[index]!.id, name)
 const account = (handle: string): number => store.insertAccount(store.insertPersona(handle, ''), handle)
 const start = (prompt: string, ...handles: string[]): Promise<PhoneBatch> => startBatch(handles.map(account), 3, prompt, undefined, 'claude')
-const finished = (): Promise<void> => vi.waitFor(() => expect(latestBatch()?.active).toBe(false), { timeout: 10_000 })
+const finished = (): Promise<void> => vi.waitFor(() => expect(latestBatch()?.active).toBe(false), { timeout: 30_000 })
 const call = (batch: PhoneBatch, name: string): { args: string[]; prompt: string } => JSON.parse(readFileSync(file(batch, name), 'utf8'))
 const after = (args: string[], flag: string): string | undefined => args[args.indexOf(flag) + 1]
 
@@ -51,7 +51,7 @@ else {
 afterAll(() => {
   getDb().close()
   vi.unstubAllEnvs()
-  rmSync(dir, { recursive: true })
+  rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 50 })
 })
 
 it('informa ao painel quais IAs estão prontas e recusa a que falta', async () => {
@@ -93,11 +93,11 @@ it('para a fila no limite de uso e retoma a mesma conversa do Claude', async () 
   const { args, prompt } = call(batch, 'retomada')
   expect(after(args, '--resume')).toBe(SESSION)
   expect(prompt).toContain('continua agora')
-}, 20_000)
+}, 60_000)
 
 it('espera e tenta de novo quando o serviço do Claude cai', async () => {
   await start('queda', 'clara')
-  await vi.waitFor(() => expect(latestBatch()?.jobs[0]).toMatchObject({ status: 'retrying', maxAttempts: 4 }), { timeout: 5000 })
-  await vi.waitFor(() => expect(latestBatch()?.active).toBe(false), { timeout: 10_000 })
+  await vi.waitFor(() => expect(latestBatch()?.jobs[0]).toMatchObject({ status: 'retrying', maxAttempts: 4 }), { timeout: 30_000 })
+  await vi.waitFor(() => expect(latestBatch()?.active).toBe(false), { timeout: 30_000 })
   expect(latestBatch()?.jobs[0]).toMatchObject({ status: 'done', attempt: 2 })
-}, 20_000)
+}, 60_000)

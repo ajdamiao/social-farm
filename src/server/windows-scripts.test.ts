@@ -22,9 +22,9 @@ it('chama o pnpm sem shell quando sabe onde ele está', () => {
     expect(pnpmCommand('win32', running)).toEqual({ file: 'pnpm install --frozen-lockfile', args: [], options: { shell: true } })
 })
 
-it.skipIf(process.platform === 'win32')('reduz a captura do Android sem o sips', async () => {
+it('reduz a captura do Android sem o sips', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'ugc-captura-'))
-  onTestFinished(() => rmSync(dir, { recursive: true }))
+  onTestFinished(() => rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 50 }))
   const original = path.join(dir, 'original.png')
   await sharp({ create: { width: 1080, height: 2400, channels: 3, background: '#2080c0' } }).png().toFile(original)
   writeFileSync(path.join(dir, 'adb'), `#!/bin/sh
@@ -39,7 +39,7 @@ esac
   onTestFinished(() => rmSync(preload))
   const target = path.join(dir, 'tela.png')
   const { stdout } = spawnSync(process.execPath, ['--import', preload, 'scripts/android.mjs', '--serial', 'R5CT', 'screenshot', '-o', target], {
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}` }, encoding: 'utf8',
+    env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH }, encoding: 'utf8',
   })
   expect(JSON.parse(stdout)).toEqual({ ok: true })
   expect(await sharp(readFileSync(target)).metadata()).toMatchObject({ format: 'png', width: 720, height: 1600 })

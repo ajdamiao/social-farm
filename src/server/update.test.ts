@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -33,17 +33,23 @@ const readLocal = (file: string): string => readFileSync(path.join(local, file),
 const fakePnpm = (failures = 0): void => {
   mkdirSync(bin, { recursive: true })
   writeFileSync(pnpmLog, '')
-  writeFileSync(path.join(bin, 'pnpm'), `#!/bin/sh\necho "$*" >> "${pnpmLog}"\n[ "$(wc -l < "${pnpmLog}")" -gt ${failures} ]\n`)
-  chmodSync(path.join(bin, 'pnpm'), 0o755)
+  const code = `#!/usr/bin/env node
+const fs = require('node:fs')
+const log = ${JSON.stringify(pnpmLog)}
+fs.appendFileSync(log, process.argv.slice(2).join(' ') + '\\n')
+process.exitCode = fs.readFileSync(log, 'utf8').trim().split('\\n').length > ${failures} ? 0 : 1
+`
+  // O Windows chama o arquivo informado em `npm_execpath`; os outros sistemas procuram `pnpm` no PATH.
+  for (const name of ['pnpm', 'pnpm.cjs']) writeFileSync(path.join(bin, name), code, { mode: 0o755 })
 }
 
 const runUpdate = (mode = 'dev'): number | null =>
   spawnSync(process.execPath, [path.resolve('scripts/atualizar.mjs'), mode], {
-    cwd: local, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8',
+    cwd: local, env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH, npm_execpath: path.join(bin, 'pnpm.cjs') }, encoding: 'utf8',
   }).status
 
 beforeEach(() => {
-  for (const folder of [github, local]) rmSync(folder, { recursive: true, force: true })
+  for (const folder of [github, local]) rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
   mkdirSync(github)
   git(github, 'init', '--quiet', '--initial-branch=main')
   commit(github, 'feat: primeira versão', { 'tela.txt': 'v1', 'outro.txt': 'v1', 'package.json': '{}' })
@@ -58,7 +64,7 @@ afterEach(() => {
 })
 afterAll(() => {
   getDb().close()
-  rmSync(dir, { recursive: true })
+  rmSync(dir, { recursive: true, maxRetries: 20, retryDelay: 50 })
 })
 
 describe('describeChange', () => {
