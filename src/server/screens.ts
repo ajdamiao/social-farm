@@ -146,6 +146,12 @@ export const agendaScreen = async (now = new Date()): Promise<AgendaScreen> => {
   const accounts = warmups.map(phoneAccount)
   const warm = new Set(warmups.filter(({ assessment }) => assessment.state === 'warm').map(({ account }) => account.id))
   const batch = latestBatch()
+  // O agendador só grava o resultado ao conferir a agenda. A execução em andamento mostra a fila como está agora.
+  const live = (run: ScheduleRun): ScheduleRun => {
+    if (run.status !== 'running' || run.batchId !== batch?.id) return run
+    const jobs = batch.jobs.map(({ platform, handle, status, detail }) => ({ platform, handle, status, detail }))
+    return { ...run, jobs, total: jobs.length, done: jobs.filter(({ status }) => status === 'done').length }
+  }
   return {
     schedules: listSchedules().map((schedule) => ({
       ...schedule,
@@ -157,7 +163,7 @@ export const agendaScreen = async (now = new Date()): Promise<AgendaScreen> => {
       problem: saved.get(device.id)?.problem ?? null,
       accounts: accounts.filter((account) => account.device?.id === device.id),
     })),
-    runs: listScheduleRuns(startOfWeek(now).getTime() / 1000),
+    runs: listScheduleRuns(startOfWeek(now).getTime() / 1000).map(live),
     alert: latestScheduleAlert(Math.floor(now.getTime() / 1000) - ALERT_DAYS * 24 * 3600),
     latestBatchId: batch?.id ?? null,
     queueActive: batch?.active ?? false,

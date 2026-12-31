@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { encodeArguments } from '@/lib/action-body'
 import type { ConnectedDevice } from '@/lib/device'
 import type { Result } from '@/lib/result'
+import type { RunJob } from '@/lib/schedule'
 import type { ScheduleInput } from '@/schemas/schedule'
 import type { AgendaScreen } from '@/server/screens'
 
@@ -172,6 +173,29 @@ describe('tela da agenda', () => {
       latestBatchId: 'fila', queueActive: true,
     })
     expect(screen.devices[0]?.accounts).toMatchObject([{ id: clara, reason: '' }, { id: bia, reason: 'Já aquecida' }])
+  })
+
+  it('mostra a execução em andamento como a fila está agora, sem esperar o agendador', async () => {
+    await save()
+    const id = store.listSchedules()[0]!.id
+    const jobs = [
+      { id: 'a', accountId: clara, platform: 'tiktok', handle: 'clara.dicas', status: 'done', detail: '12 min' },
+      { id: 'b', accountId: bia, platform: 'tiktok', handle: 'bia.viaja', status: 'running', detail: '' },
+    ]
+    getDb().prepare('INSERT INTO phone_batches VALUES (?,1,?,?)').run('fila', Date.now(), JSON.stringify({ id: 'fila', jobs, active: true, pid: process.pid }))
+    // O agendador gravou a execução quando a fila abriu, com as duas contas ainda na fila.
+    const queued = jobs.map(({ handle }): RunJob => ({ platform: 'tiktok', handle, status: 'queued', detail: '' }))
+    store.updateScheduleRun(store.insertScheduleRun(id, at(12))!, { status: 'running', detail: '', batchId: 'fila', total: 2, done: 0, jobs: queued })
+    // A execução de outra fila, já encerrada, fica como foi gravada.
+    store.updateScheduleRun(store.insertScheduleRun(id, at(9))!, { status: 'done', detail: '', batchId: 'antiga', total: 2, done: 2, jobs: queued })
+    // E a que o agendador ainda acha que roda em uma fila que não é a mais recente também.
+    store.updateScheduleRun(store.insertScheduleRun(id, at(10))!, { status: 'running', detail: '', batchId: 'antiga', total: 2, done: 0, jobs: queued })
+    expect((await agenda()).runs).toMatchObject([
+      { dueAt: at(9), status: 'done', done: 2, jobs: [{ status: 'queued' }, { status: 'queued' }] },
+      { dueAt: at(10), status: 'running', done: 0, jobs: [{ status: 'queued' }, { status: 'queued' }] },
+      { dueAt: at(12), status: 'running', total: 2, done: 1, jobs: [{ handle: 'clara.dicas', status: 'done', detail: '12 min' }, { handle: 'bia.viaja', status: 'running' }] },
+    ])
+    expect(store.listScheduleRuns(0).find(({ dueAt }) => dueAt === at(12))).toMatchObject({ done: 0, jobs: [{ status: 'queued' }, { status: 'queued' }] })
   })
 
   it('diz quando o agendamento se encerrou porque todos aqueceram', async () => {

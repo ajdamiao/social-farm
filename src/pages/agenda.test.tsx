@@ -421,6 +421,69 @@ describe('página da agenda', () => {
     visibility.mockRestore()
   })
 
+  describe('o que roda agora', () => {
+    const live = (): HTMLElement | null => screen.queryByText(/^(Rodando agora|Aguardando a fila\.|Outra fila está rodando\.)$/)?.closest('div[role=status]') ?? null
+    const setJobs = (...statuses: PhoneJob['status'][]): void => {
+      const batch = latestBatch()!
+      for (const [index, job] of batch.jobs.entries()) job.status = statuses[index] ?? 'queued'
+      getDb().prepare('UPDATE phone_batches SET payload=? WHERE id=?').run(JSON.stringify(batch), batch.id)
+    }
+    const refresh = (): boolean => document.dispatchEvent(new Event('visibilitychange'))
+
+    it('não mostra nada com a agenda parada', async () => {
+      create()
+      await show()
+      expect(live()).toBeNull()
+      expect(screen.queryByRole('progressbar')).toBeNull()
+    })
+
+    it('destaca no topo a execução em andamento, com a conta atual, o progresso e o atalho', async () => {
+      create({ accountIds: [clara, nina] })
+      const user = await show()
+      await user.click(within(weekdaysRow()).getByRole('button', { name: 'Rodar agora' }))
+      await waitFor(() => expect(live()).toHaveTextContent('Rodando agora · execução das 13:00 no iPhone 16'))
+      expect(live()).toHaveTextContent('Preparando a próxima conta · 0 feitas')
+      expect(within(live()!).getByRole('button', { name: 'Acompanhar em Aquecimento' })).toHaveAttribute('href', '/aquecimento')
+      expect(screen.getByRole('progressbar', { name: 'Contas feitas' })).toHaveAttribute('aria-valuenow', '0')
+      expect(weekdaysRow()).toHaveTextContent('Rodando agora · 0 de 2')
+
+      setJobs('running')
+      refresh()
+      await waitFor(() => expect(live()).toHaveTextContent('Conta 1 de 2: TikTok · @clara.dicas · 0 feitas'))
+
+      setJobs('done', 'retrying')
+      refresh()
+      await waitFor(() => expect(live()).toHaveTextContent('Conta 2 de 2: TikTok · @nina.organiza · 1 feita'))
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '2')
+      expect(dayOf('Qua')).toHaveTextContent('Rodando · 1 de 2')
+      expect(weekdaysRow()).toHaveTextContent('Rodando agora · 1 de 2')
+      // O detalhe da execução também acompanha a fila.
+      await user.click(screen.getByRole('button', { name: /Hoje, 13:00 · iPhone 16: Rodando/ }))
+      expect(within(await screen.findByRole('dialog')).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'TikTok · @clara.dicasFeita', 'TikTok · @nina.organizaTentando de novo',
+      ])
+    })
+
+    it('diz que a execução espera quando outra fila está em uso', async () => {
+      const id = create()
+      store.insertScheduleRun(id, at(30, 12, 59))
+      getDb().prepare('INSERT INTO phone_batches VALUES (?,1,?,?)').run('manual', Date.now(), JSON.stringify({ id: 'manual', jobs: [{ id: 'conta', status: 'running' }], active: true, pid: process.pid }))
+      await show()
+      expect(live()).toHaveTextContent('Aguardando a fila. A execução das 12:59 no iPhone 16 começa quando a fila em uso terminar.')
+      expect(screen.queryByRole('progressbar')).toBeNull()
+    })
+
+    it('explica por que nada roda quando a fila foi aberta em Aquecimento', async () => {
+      create()
+      getDb().prepare('INSERT INTO phone_batches VALUES (?,1,?,?)').run('manual', Date.now(), JSON.stringify({ id: 'manual', jobs: [{ id: 'conta', status: 'running' }], active: true, pid: process.pid }))
+      await show()
+      expect(live()).toHaveTextContent('Outra fila está rodando. As execuções agendadas esperam ela terminar.')
+      expect(within(live()!).getByRole('button', { name: 'Acompanhar em Aquecimento' })).toHaveAttribute('href', '/aquecimento')
+      expect(within(weekdaysRow()).getByRole('button', { name: 'Rodar agora' })).toHaveAttribute('aria-disabled', 'true')
+    })
+  })
+
   describe('atualização sozinha', () => {
     // Com o setInterval simulado, o waitFor só reconfere quando a tela muda: a folga cobre a máquina ocupada.
     const SLOW = { timeout: 5000 }
@@ -516,6 +579,13 @@ describe('página da agenda', () => {
     expect(stat('Próxima execução')).toHaveTextContent('Hoje, 15:00 Celular · 0 perfis')
     expect(stat('Agendamentos ativos')).toHaveTextContent('2 de 2')
     expect(weekdaysRow()).toHaveTextContent('Celular removido')
+    // A execução em andamento de um agendamento sem celular na tela ainda aparece no topo.
+    cleanup()
+    const running = { id: 1, scheduleId: lost.id, dueAt: at(30, 12), status: 'running', batchId: 'fila', total: 0, done: 0, detail: '', jobs: [], dismissed: false } as const
+    const busy = createMemoryRouter([{ path: '/agenda', loader: () => ({ ...page, runs: [running], queueActive: true }), Component: AgendaPage, HydrateFallback: () => null }], { initialEntries: ['/agenda'] })
+    render(<TooltipProvider><RouterProvider router={busy} /></TooltipProvider>)
+    expect(await screen.findByText(/execução das 12:00 no celular/)).toBeVisible()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '0')
     expect(row(/às 11:00/)).toHaveTextContent('PróximaSem data')
   })
 })

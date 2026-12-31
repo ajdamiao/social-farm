@@ -34,6 +34,8 @@ export const ScheduleRow = ({ schedule, screen, now }: ScheduleRowProps): ReactN
   // Quem já fez as sessões de hoje só fica de fora se a próxima execução ainda for hoje.
   const resting = enabled && next && toDay(next) === toDay(now) ? accounts.filter(({ reason }) => !staysOut(reason) && !runsAt(reason, next, now)) : []
 
+  const live = screen.runs.findLast((run) => run.scheduleId === id && run.status === 'running')
+
   const toggle = useAction(() => setScheduleEnabledAction(id, !enabled))
   const skip = useAction(() => skipNextRunAction(id, !skipping))
   const run = useAction(() => runScheduleNowAction(id))
@@ -70,6 +72,12 @@ export const ScheduleRow = ({ schedule, screen, now }: ScheduleRowProps): ReactN
           )}
         </div>
         <div className="grid min-w-36 content-start gap-0.5 text-[13px]">
+          {live && (
+            <span className="mb-1 flex items-center gap-1.5 font-semibold text-primary">
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary motion-safe:animate-pulse" />
+              Rodando agora · {live.done} de {live.total}
+            </span>
+          )}
           {ended ? (
             <span className="font-medium text-success">Encerrado: todos os perfis aqueceram</span>
           ) : !enabled ? (

@@ -14,7 +14,7 @@ import { FieldError } from '@/components/ui/field'
 import { useAction } from '@/hooks/use-action'
 import { dismissScheduleAlertsAction, runScheduleNowAction } from '@/lib/actions'
 import { toDay } from '@/lib/dates'
-import { pluralize } from '@/lib/format'
+import { accountLabel, formatTime, pluralize } from '@/lib/format'
 import { type ScheduleRun, describeWhen, nextOccurrences, runsAt } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
 import type { AgendaScreen } from '@/server/screens'
@@ -44,6 +44,59 @@ const DeviceStatus = ({ screen: { devices, schedules } }: Pick<ScreenProps, 'scr
           )
         })}
       </ul>
+    </div>
+  )
+}
+
+/** O que roda agora, no topo, para ninguém precisar procurar na grade. */
+const LiveRun = ({ screen: { runs, schedules, devices, queueActive } }: Pick<ScreenProps, 'screen'>): ReactNode => {
+  const run = runs.findLast(({ status }) => status === 'running') ?? runs.findLast(({ status }) => status === 'waiting')
+  if (!run && !queueActive) return null
+  const watch = <Button variant="outline" nativeButton={false} render={<Link to="/aquecimento" />}>Acompanhar em Aquecimento</Button>
+  if (!run) {
+    return (
+      <div role="status" className="panel flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3">
+        <p className="flex-[1_1_18rem] text-pretty">
+          <strong className="font-semibold">Outra fila está rodando.</strong>{' '}
+          <span className="text-muted-foreground">As execuções agendadas esperam ela terminar.</span>
+        </p>
+        {watch}
+      </div>
+    )
+  }
+  const device = devices.find(({ id }) => schedules.some((schedule) => schedule.id === run.scheduleId && schedule.deviceId === id))
+  const where = `execução das ${formatTime(run.dueAt)} no ${device?.name ?? 'celular'}`
+  if (run.status === 'waiting') {
+    return (
+      <div role="status" className="panel flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3">
+        <p className="flex-[1_1_18rem] text-pretty">
+          <strong className="font-semibold">Aguardando a fila.</strong>{' '}
+          <span className="text-muted-foreground">A {where} começa quando a fila em uso terminar.</span>
+        </p>
+        {watch}
+      </div>
+    )
+  }
+  const current = run.jobs.findIndex(({ status }) => status === 'running' || status === 'retrying')
+  const job = run.jobs[current]
+  return (
+    <div role="status" className="panel grid gap-3 px-4 py-3 inset-ring-2 inset-ring-primary">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+        <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-primary motion-safe:animate-pulse" />
+        <p className="grid flex-[1_1_18rem] gap-0.5 text-pretty">
+          <span><strong className="font-semibold">Rodando agora</strong> <span className="text-muted-foreground">· {where}</span></span>
+          <span className="text-[13px] wrap-anywhere text-muted-foreground">
+            {job ? `Conta ${current + 1} de ${run.total}: ${accountLabel(job)}` : 'Preparando a próxima conta'} · {pluralize(run.done, 'feita', 'feitas')}
+          </span>
+        </p>
+        {watch}
+      </div>
+      <div
+        role="progressbar" aria-label="Contas feitas" aria-valuemin={0} aria-valuemax={run.total} aria-valuenow={run.done}
+        className="h-1.5 overflow-hidden rounded-full bg-muted"
+      >
+        <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${run.total > 0 ? (run.done / run.total) * 100 : 0}%` }} />
+      </div>
     </div>
   )
 }
@@ -173,6 +226,7 @@ export const AgendaPage = (): ReactNode => {
   return (
     <Page title={TITLE} actions={create}>
       <DeviceStatus screen={screen} />
+      <LiveRun screen={screen} />
       {screen.alert && <RunAlert alert={screen.alert} screen={screen} now={now} />}
       <Stats screen={screen} now={now} />
       <ScheduleWeek screen={screen} now={now} />

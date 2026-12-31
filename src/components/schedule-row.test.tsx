@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@/test/dom'
-import { screen } from '@testing-library/react'
+import { cleanup, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ScheduleRow } from '@/components/schedule-row'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type { ScheduleRun } from '@/lib/schedule'
 import type { AgendaDevice, AgendaScreen } from '@/server/screens'
 import { renderAt } from '@/test/render-at'
 
@@ -66,6 +67,15 @@ describe('linha do agendamento', () => {
     expect(screen.queryByRole('button', { name: 'Pular esta' })).toBeNull()
     expect(screen.getByRole('switch')).not.toBeChecked()
     expect(screen.getByRole('button', { name: 'Rodar agora' })).toBeEnabled()
+  })
+
+  it('destaca o agendamento que está rodando agora, com o andamento', () => {
+    const run: ScheduleRun = { id: 1, scheduleId: 1, dueAt: 0, status: 'running', batchId: 'fila', total: 4, done: 1, detail: '', jobs: [], dismissed: false }
+    const other: ScheduleRun = { ...run, id: 2, scheduleId: 2 }
+    const finished: ScheduleRun = { ...run, id: 3, status: 'done' }
+    expect(show({}, { runs: [finished, run], queueActive: true })).toHaveTextContent('Rodando agora · 1 de 4Próxima')
+    cleanup()
+    expect(show({}, { runs: [finished, other], queueActive: true })).not.toHaveTextContent('Rodando agora')
   })
 
   it('trava o Rodar agora com a fila em uso', () => {
