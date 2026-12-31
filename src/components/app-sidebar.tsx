@@ -101,7 +101,7 @@ const PageLink = ({ page: { href, label, Icon, status, badge } }: PageLinkProps)
 }
 
 const PendingTag = ({ children }: { children: ReactNode }): ReactNode => (
-  <span className="flex items-center gap-1.5 rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-warm tabular-nums">{children}</span>
+  <span className="flex items-center gap-1.5 rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-warm tabular-nums dark:bg-warm/15">{children}</span>
 )
 
 /** Com a fila rodando, o andamento dela. Parada, quantas contas ainda falta aquecer. */
