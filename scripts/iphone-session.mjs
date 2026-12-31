@@ -87,8 +87,10 @@ const profile = (els) => {
     : { kind: 'profile_unconfirmed', message: `Abra o perfil de @${handle} no Instagram antes de iniciar.` }
   return { onProfile, issue }
 }
+let size
 const screen = (dismissIntro = false, recheck = false) => {
   const state = readScreen()
+  size = state.screen
   if (progress.issue?.kind === 'read_failed') {
     delete progress.issue
     save()
@@ -168,7 +170,22 @@ const exits = (els) => {
   if (instagram ? ig.isAccountPicker(els) : els.some((e) => e.label === 'Adicionar conta')) return []
   return dismissalOptions(els, tried)
 }
+// A lista de contas do TikTok no iPhone não aparece em ler. Sem aviso, a IA conclui que Mudar de conta não fez nada.
+const switcher = !instagram && !android
+const closeList = 'toque em "Mudar de conta" para fechar a lista'
+const pickAccount = () => {
+  const points = size?.width ? ` A tela mede ${Math.round(size.width)} por ${Math.round(size.height)} pontos.` : ''
+  return `Use ver para achar ${handle} e toque uma vez no nome, pelo ponto x,y.${points} Não toque em Adicionar conta. Se ${handle} não estiver na lista, ${closeList} e pare.`
+}
+const accountList = (els) => switcher && tiktok.accountListOpen(els)
+const accountListNotice = (els) => {
+  if (!accountList(els)) return {}
+  if (progress.started) return { aviso: `A lista de contas está aberta e não aparece em ler. Não troque de conta durante a sessão: ${closeList} e leia de novo.` }
+  if (!profile(els).issue) return { aviso: `A lista de contas está aberta e não aparece em ler. A conta já é @${handle}: ${closeList} e leia de novo.` }
+  return { aviso: `A lista de contas está aberta, mas não aparece em ler. ${pickAccount()}` }
+}
 const describe = (els) => ({
+  ...accountListNotice(els),
   saidas: exits(els).map((e) => e.label),
   tela: els.slice(0, 80).map((e) => {
     const value = e.value?.toString().slice(0, 100) ?? (instagram && e.selected ? 'selecionado' : null)
@@ -260,8 +277,10 @@ register(
         ? f && +point[1] >= f.x && +point[1] <= f.x + f.w && +point[2] >= f.y && +point[2] <= f.y + f.h
         : e.label === alvo || (instagram && ig.matchesAccountTarget(e, alvo))
     })
-    if (progress.started && hits.some((e) => e.label === 'Mudar de conta'))
-      throw Error('Não troque de conta durante a sessão.')
+    // Com a lista aberta, o toque em Mudar de conta só fecha a lista, e um ponto escolheria outra conta.
+    const listOpen = accountList(els)
+    if (progress.started && (listOpen ? point : hits.some((e) => e.label === 'Mudar de conta')))
+      throw Error(listOpen ? `Não troque de conta durante a sessão. A lista de contas está aberta: ${closeList}.` : 'Não troque de conta durante a sessão.')
     const picker = instagram && ig.isAccountPicker(els)
     if (hits.some(requiresConsent)) throw Error('Não aceite termos ou permissões nem abra os ajustes. Consulte as saídas em ler.')
     if (!picker && hits.some(isDismissal)) return dismiss(els, hits)
@@ -291,6 +310,8 @@ register(
       if (!tab) throw Error('Não encontrei a aba Reels na barra inferior.')
       iph('tap', tab, '--no-wait')
     } else iph('tap', alvo, '--no-wait')
+    if (switcher && !progress.started && !listOpen && alvo === 'Mudar de conta')
+      return { ...clock(), aviso: `A lista de contas só aparece em ver, nunca em ler. ${pickAccount()}` }
     return clock()
   },
 )

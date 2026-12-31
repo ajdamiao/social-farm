@@ -1,6 +1,13 @@
 // Em alguns perfis o TikTok omite “Mudar de conta” da árvore de acessibilidade.
 // A outra versão tem controles de edição e a aba privada do próprio perfil.
 // No Android, só o próprio perfil tem o botão de editar. O @ fica logo acima dos contadores, sem a palavra Privado.
+// No iPhone, a lista de contas fica fora da árvore de acessibilidade e só aparece na captura.
+// Com ela aberta, o perfil continua na leitura, mas sem a barra do topo e sem as abas.
+export const accountListOpen = (els) => {
+  const button = (name) => els.some((e) => e.role === 'button' && e.label?.trim() === name)
+  return button('Mudar de conta') && !button('Menu') && !button('Perfil')
+}
+
 export const profile = (els, handle, android = false) => {
   const labels = els.map((e) => e.label?.trim() ?? '')
   const button = (name) => els.some((e, i) => e.role === 'button' && labels[i] === name)
