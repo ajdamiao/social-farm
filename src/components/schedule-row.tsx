@@ -12,7 +12,7 @@ import { useAction } from '@/hooks/use-action'
 import { deleteScheduleAction, runScheduleNowAction, setScheduleEnabledAction, skipNextRunAction } from '@/lib/actions'
 import { agents } from '@/lib/agent'
 import { toDay } from '@/lib/dates'
-import { describeDays, describeWhen, joinList, nextOccurrences, runsAt, staysOut } from '@/lib/schedule'
+import { accountsAt, describeDays, describeWhen, joinList, nextOccurrences, pruneTimeAccounts, runsAt, staysOut } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
 import type { AgendaScreen } from '@/server/screens'
 
@@ -24,8 +24,9 @@ interface ScheduleRowProps {
 
 export const ScheduleRow = ({ schedule, screen, now }: ScheduleRowProps): ReactNode => {
   const { id, days, times, enabled, ended, skipAt, minutes, maxMinutes, agent } = schedule
-  const device = screen.devices.find((other) => other.id === schedule.deviceId)
-  const accounts = schedule.accountIds.flatMap((accountId) => device?.accounts.find((account) => account.id === accountId) ?? [])
+  const devices = schedule.deviceIds.flatMap((deviceId) => screen.devices.find((other) => other.id === deviceId) ?? [])
+  const pool = devices.flatMap((device) => device.accounts)
+  const accounts = schedule.accountIds.flatMap((accountId) => pool.find((account) => account.id === accountId) ?? [])
   const out = accounts.filter(({ reason }) => staysOut(reason))
   const name = describeDays(days)
   const [first, second] = nextOccurrences(schedule, now, 2)
@@ -57,9 +58,17 @@ export const ScheduleRow = ({ schedule, screen, now }: ScheduleRowProps): ReactN
             {times.map((time) => <Badge key={time} variant="secondary" className="tabular-nums">{time}</Badge>)}
           </h3>
           <p className="text-[13px] text-muted-foreground">
-            {device?.name ?? 'Celular removido'} · {agents[agent].name} · {maxMinutes === null ? `${minutes} min` : `${minutes} a ${maxMinutes} min`} por conta
+            {joinList(devices.map((device) => device.name)) || 'Celular removido'} · {agents[agent].name} · {maxMinutes === null ? `${minutes} min` : `${minutes} a ${maxMinutes} min`} por conta
           </p>
           <p className="text-[13px] text-pretty wrap-anywhere">{accounts.map(({ handle }) => `@${handle}`).join(', ') || 'Nenhum perfil'}</p>
+          {Object.keys(pruneTimeAccounts(schedule, times)).map((time) => {
+            const chosen = accountsAt(schedule, time).flatMap((accountId) => accounts.find((account) => account.id === accountId) ?? [])
+            return (
+              <p key={time} className="text-[13px] text-pretty wrap-anywhere text-muted-foreground">
+                Às {time}, só {joinList(chosen.map(({ handle }) => `@${handle}`)) || 'nenhum perfil'}
+              </p>
+            )
+          })}
           {out.length > 0 && (
             <p className="text-[13px] font-medium text-pretty text-success">
               {joinList(out.map(({ handle, reason }) => `@${handle} (${reason.toLowerCase()})`))} {out.length === 1 ? 'fica' : 'ficam'} de fora

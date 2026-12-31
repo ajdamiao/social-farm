@@ -38,7 +38,7 @@ const act = async <Value = null>(name: string, args: unknown[], site = 'same-ori
 const agenda = async (): Promise<AgendaScreen> => (await app.request('http://127.0.0.1:4477/api/telas/agenda')).json()
 
 const input: ScheduleInput = {
-  id: null, days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], deviceId: phone, accountIds: [clara, bia], agent: 'codex',
+  id: null, days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], deviceIds: [phone], accountIds: [clara, bia], agent: 'codex',
   minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: true,
 }
 const save = (change: Partial<ScheduleInput> = {}): Promise<Result<null>> => act('saveScheduleAction', [{ ...input, ...change }])
@@ -68,7 +68,7 @@ describe('ações da agenda', () => {
   it('cria o agendamento com o que veio do formulário', async () => {
     expect(await save({ minutes: '12', maxMinutes: '' })).toEqual({ ok: true, value: null })
     expect(store.listSchedules()).toMatchObject([{
-      deviceId: phone, days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [clara, bia], agent: 'codex',
+      deviceIds: [phone], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [clara, bia], agent: 'codex',
       minutes: 12, maxMinutes: null, late: 'wait', notify: true, stopWhenWarm: true, enabled: true, checkedAt: at(13),
     }])
   })
@@ -89,11 +89,47 @@ describe('ações da agenda', () => {
   })
 
   it('recusa aparelho removido, perfil de outro celular, perfil apagado e agendamento que sumiu', async () => {
-    expect(await save({ deviceId: 999 })).toEqual({ ok: false, error: 'Esse aparelho não existe mais.', field: 'deviceId' })
+    expect(await save({ deviceIds: [999] })).toEqual({ ok: false, error: 'Esse aparelho não existe mais.', field: 'deviceIds' })
     const moved = { ok: false, error: 'Um dos perfis não está mais neste celular. Abra o agendamento de novo.', field: 'accountIds' }
     expect(await save({ accountIds: [clara, ana] })).toEqual(moved)
     expect(await save({ accountIds: [999] })).toEqual(moved)
     expect(await save({ id: 999 })).toEqual({ ok: false, error: 'Esse agendamento não existe mais.' })
+    expect(store.listSchedules()).toEqual([])
+  })
+
+  it('guarda os perfis de cada horário e tira as escolhas que não mudam nada', async () => {
+    expect(await save({ timeAccounts: { '09:00': [bia], '15:00': [bia, clara] } })).toEqual({ ok: true, value: null })
+    // Escolher todos é o mesmo que não escolher.
+    expect(store.listSchedules()).toMatchObject([{ timeAccounts: { '09:00': [bia] } }])
+    const id = store.listSchedules()[0]!.id
+    expect(await save({ id, timeAccounts: {} })).toEqual({ ok: true, value: null })
+    expect(store.getSchedule(id)?.timeAccounts).toEqual({})
+  })
+
+  it('recusa perfis de um horário que saiu do agendamento ou de um perfil que não está nele', async () => {
+    const gone = { ok: false, error: 'Os perfis de um horário não estão mais no agendamento. Confira os horários.', field: 'timeAccounts' }
+    expect(await save({ timeAccounts: { '20:00': [clara] } })).toEqual(gone)
+    expect(await save({ timeAccounts: { '09:00': [ana] } })).toEqual(gone)
+    expect(await save({ timeAccounts: { '09:00': [] } })).toMatchObject({ ok: false, error: 'Escolha pelo menos um perfil para cada horário.' })
+    expect(store.listSchedules()).toEqual([])
+  })
+
+  it('agenda mais de um celular e não guarda o celular que ficou sem perfil', async () => {
+    expect(await save({ deviceIds: [phone, other], accountIds: [clara, ana] })).toEqual({ ok: true, value: null })
+    expect(await save({ deviceIds: [phone, other], accountIds: [clara] })).toEqual({ ok: true, value: null })
+    expect(store.listSchedules().map(({ deviceIds, accountIds }) => [deviceIds, accountIds])).toEqual([
+      [[phone, other], [clara, ana]], [[phone], [clara]],
+    ])
+  })
+
+  it('recusa sem celular, com celular repetido e com perfil fora dos celulares marcados', async () => {
+    expect(await save({ deviceIds: [] })).toEqual({ ok: false, error: 'Escolha pelo menos um celular.', field: 'deviceIds' })
+    expect(await save({ deviceIds: [phone, phone] })).toEqual({ ok: false, error: 'Escolha cada celular uma vez só.', field: 'deviceIds' })
+    expect(await save({ deviceIds: [phone, 999] })).toEqual({ ok: false, error: 'Esse aparelho não existe mais.', field: 'deviceIds' })
+    store.setAccountDevice(bia, null)
+    expect(await save({ deviceIds: [phone, other], accountIds: [clara, bia] }))
+      .toEqual({ ok: false, error: 'Um dos perfis não está mais nesses celulares. Abra o agendamento de novo.', field: 'accountIds' })
+    store.setAccountDevice(bia, phone)
     expect(store.listSchedules()).toEqual([])
   })
 

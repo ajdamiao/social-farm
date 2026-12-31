@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  clashingTimes, describeDays, describeReason, describeWhen, joinList, longestRun, nextOccurrences, occurrencesBetween, sortDays,
-  runsAt, startOfWeek, staysOut,
+  accountsAt, clashingTimes, describeDays, describeReason, describeWhen, joinList, longestRun, maskTime, nextOccurrences, occurrencesBetween, parseTime,
+  pruneTimeAccounts, runsAt, sortDays, startOfWeek, staysOut, timeOf,
 } from '@/lib/schedule'
 
 // Quarta, 30 de dezembro de 2026.
@@ -26,6 +26,60 @@ describe('dias da semana', () => {
     expect(joinList(['09:00'])).toBe('09:00')
     expect(joinList(['09:00', '15:00'])).toBe('09:00 e 15:00')
     expect(joinList(['09:00', '15:00', '20:00'])).toBe('09:00, 15:00 e 20:00')
+  })
+})
+
+describe('perfis de cada horário', () => {
+  const schedule = { accountIds: [5, 7, 9], timeAccounts: { '15:00': [9, 5], '20:00': [7] } }
+
+  it('roda todos os perfis no horário sem escolha e só os escolhidos nos outros, na ordem do agendamento', () => {
+    expect(accountsAt(schedule, '09:00')).toEqual([5, 7, 9])
+    expect(accountsAt(schedule, '15:00')).toEqual([5, 9])
+    expect(accountsAt(schedule, '20:00')).toEqual([7])
+  })
+
+  it('ignora na escolha o perfil que não está mais no agendamento', () => {
+    expect(accountsAt({ accountIds: [5, 7], timeAccounts: { '15:00': [9, 5] } }, '15:00')).toEqual([5])
+    // O horário que ficou sem nenhum dos escolhidos volta a rodar todos, como a janela mostra.
+    expect(accountsAt({ accountIds: [5, 7], timeAccounts: { '15:00': [9] } }, '15:00')).toEqual([5, 7])
+  })
+
+  it('lê o horário de um instante como ele é marcado no agendamento', () => {
+    expect(timeOf(new Date(2026, 11, 30, 9, 5))).toBe('09:05')
+    expect(timeOf(new Date(2026, 11, 30, 23, 59, 59))).toBe('23:59')
+  })
+
+  it('tira das escolhas o horário removido, o perfil desmarcado e o que não muda nada', () => {
+    expect(pruneTimeAccounts(schedule, ['09:00', '15:00'])).toEqual({ '15:00': [5, 9] })
+    expect(pruneTimeAccounts({ ...schedule, accountIds: [5, 9] }, ['15:00', '20:00'])).toEqual({})
+    expect(pruneTimeAccounts({ accountIds: [5, 7], timeAccounts: { '09:00': [7, 5], '15:00': [] } }, ['09:00', '15:00'])).toEqual({})
+    expect(pruneTimeAccounts({ accountIds: [], timeAccounts: { '09:00': [7] } }, ['09:00'])).toEqual({})
+  })
+})
+
+describe('horário digitado', () => {
+  it('formata enquanto a pessoa digita só os números', () => {
+    expect(['', '0', '09', '093', '0930', '09305'].map(maskTime)).toEqual(['', '0', '09', '09:3', '09:30', '09:30'])
+    expect(['1', '15', '153', '1530'].map(maskTime)).toEqual(['1', '15', '15:3', '15:30'])
+  })
+
+  it('entende a hora de um número só quando os dois primeiros não formam uma hora', () => {
+    expect(['9', '93', '930', '9300'].map(maskTime)).toEqual(['9', '9:3', '9:30', '9:30'])
+    expect(['24', '245', '23', '235'].map(maskTime)).toEqual(['2:4', '2:45', '23', '23:5'])
+  })
+
+  it('aceita os dois-pontos, o h e o ponto digitados, e descarta o resto', () => {
+    expect(['9:', '9:3', '9:30', '09:', '9h', '9h30', '9.30', '12:345'].map(maskTime)).toEqual(['9:', '9:3', '9:30', '09:', '9:', '9:30', '9:30', '12:34'])
+    expect(['abc', ' 09 30 ', ':30', '123:45'].map(maskTime)).toEqual(['', '09:30', '30', '12:45'])
+  })
+
+  it('lê o horário completo, a hora sozinha e as formas curtas', () => {
+    expect(['09:30', '0930', '930', '9:30', '9h30', '23:59', '00:00'].map(parseTime)).toEqual(['09:30', '09:30', '09:30', '09:30', '09:30', '23:59', '00:00'])
+    expect(['9', '09', '14', '9h', '9:', '0'].map(parseTime)).toEqual(['09:00', '09:00', '14:00', '09:00', '09:00', '00:00'])
+  })
+
+  it('recusa o que não é um horário', () => {
+    expect(['', 'abc', '9:3', '09:7', '09:75', '0975', '25', '24:00', ':30'].map(parseTime)).toEqual([null, null, null, null, null, null, null, null, null])
   })
 })
 

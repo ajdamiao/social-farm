@@ -15,7 +15,7 @@ import { useAction } from '@/hooks/use-action'
 import { dismissScheduleAlertsAction, runScheduleNowAction } from '@/lib/actions'
 import { toDay } from '@/lib/dates'
 import { accountLabel, formatTime, pluralize } from '@/lib/format'
-import { type ScheduleRun, describeWhen, nextOccurrences, runsAt } from '@/lib/schedule'
+import { type ScheduleRun, accountsAt, describeWhen, joinList, nextOccurrences, runsAt, timeOf } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
 import type { AgendaScreen } from '@/server/screens'
 
@@ -27,7 +27,7 @@ interface ScreenProps {
 }
 
 const DeviceStatus = ({ screen: { devices, schedules } }: Pick<ScreenProps, 'screen'>): ReactNode => {
-  const used = devices.filter(({ id }) => schedules.some(({ deviceId }) => deviceId === id))
+  const used = devices.filter(({ id }) => schedules.some(({ deviceIds }) => deviceIds.includes(id)))
   return (
     <div className="grid gap-2">
       <p className="text-pretty text-muted-foreground">
@@ -64,8 +64,9 @@ const LiveRun = ({ screen: { runs, schedules, devices, queueActive } }: Pick<Scr
       </div>
     )
   }
-  const device = devices.find(({ id }) => schedules.some((schedule) => schedule.id === run.scheduleId && schedule.deviceId === id))
-  const where = `execução das ${formatTime(run.dueAt)} no ${device?.name ?? 'celular'}`
+  const own = schedules.find(({ id }) => id === run.scheduleId)?.deviceIds ?? []
+  const names = devices.filter(({ id }) => own.includes(id)).map(({ name }) => name)
+  const where = `execução das ${formatTime(run.dueAt)} no ${joinList(names) || 'celular'}`
   if (run.status === 'waiting') {
     return (
       <div role="status" className="panel flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3">
@@ -136,10 +137,11 @@ const Stats = ({ screen, now }: ScreenProps): ReactNode => {
   // A próxima pode cair na semana que vem, fora da grade.
   const [next] = screen.schedules.filter(({ enabled }) => enabled).flatMap((schedule) => {
     const at = nextOccurrences(schedule, now, 2).find((date) => date.getTime() / 1000 !== schedule.skipAt)
-    const device = screen.devices.find(({ id }) => id === schedule.deviceId)
+    const own = screen.devices.filter(({ id }) => schedule.deviceIds.includes(id))
     if (!at) return []
-    const planned = device?.accounts.filter(({ id, reason }) => schedule.accountIds.includes(id) && runsAt(reason, at, now)).length ?? 0
-    return [{ at, note: `${device?.name ?? 'Celular'} · ${pluralize(planned, 'perfil', 'perfis')}` }]
+    const ids = accountsAt(schedule, timeOf(at))
+    const planned = own.flatMap(({ accounts }) => accounts).filter(({ id, reason }) => ids.includes(id) && runsAt(reason, at, now)).length
+    return [{ at, note: `${joinList(own.map(({ name }) => name)) || 'Celular'} · ${pluralize(planned, 'perfil', 'perfis')}` }]
   }).toSorted((a, b) => a.at.getTime() - b.at.getTime())
   const active = screen.schedules.filter(({ enabled }) => enabled).length
   const counted = entries.filter(({ tone }) => !['skipped', 'skipping', 'paused'].includes(tone))

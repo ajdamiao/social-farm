@@ -1,5 +1,5 @@
-import { PlusIcon, TriangleAlertIcon, XIcon } from 'lucide-react'
-import { type KeyboardEvent, type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { PlusIcon, TriangleAlertIcon, UsersIcon, XIcon } from 'lucide-react'
+import { Fragment, type KeyboardEvent, type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { type Control, useController, useFormState, useWatch } from 'react-hook-form'
 import { ChoiceField } from '@/components/form/choice-field'
 import { DialogForm, FormDialog } from '@/components/form/form-dialog'
@@ -9,7 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldError, FieldLabel, FieldSet, FieldTitle } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -18,7 +18,7 @@ import { type AgentId, type AgentProblems, agentIds, agents } from '@/lib/agent'
 import { accountLabel, pluralize } from '@/lib/format'
 import {
   type LatePolicy, type Schedule, clashingTimes, dayNames, dayPresets, describeDays, describeReason, describeWhen, joinList,
-  latePolicies, latePolicyIds, longestRun, nextOccurrences, sortDays, staysOut, weekOrder,
+  latePolicies, latePolicyIds, longestRun, maskTime, nextOccurrences, parseTime, pruneTimeAccounts, sortDays, staysOut, weekOrder,
 } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
 import { phoneDurationSchema } from '@/schemas/iphone'
@@ -74,22 +74,93 @@ const DaysField = ({ control }: FieldProps): ReactNode => {
   )
 }
 
-const TimesField = ({ control }: FieldProps): ReactNode => {
+type Account = AgendaDevice['accounts'][number]
+
+interface TimeProfilesProps {
+  time: string
+  /** Os perfis marcados no agendamento. */
+  accounts: Account[]
+  /** Os que rodam neste horário. Sem escolha, todos. */
+  chosen: number[] | undefined
+  onChange: (ids: number[]) => void
+}
+
+/** Escolhe, entre os perfis do agendamento, os que rodam em um horário. */
+const TimeProfiles = ({ time, accounts, chosen, onChange }: TimeProfilesProps): ReactNode => {
+  const ids = chosen ?? accounts.map(({ id }) => id)
+  const count = chosen ? `${chosen.length} de ${accounts.length}` : 'todos'
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button type="button" variant="ghost" size="sm" className="gap-1 px-1.5 font-normal" aria-label={`Perfis das ${time}: ${count}`} />}
+      >
+        <UsersIcon aria-hidden />
+        <span className={cn('text-[13px]', chosen ? 'font-semibold text-primary' : 'text-muted-foreground')}>{count}</span>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64">
+        <PopoverHeader>
+          <PopoverTitle>Perfis das {time}</PopoverTitle>
+          <PopoverDescription>Só os marcados rodam neste horário.</PopoverDescription>
+        </PopoverHeader>
+        <div className="max-h-52 divide-y overflow-y-auto rounded-lg border">
+          {accounts.map(({ id, platform, handle }) => (
+            <label key={id} className="flex min-h-9 cursor-pointer items-center gap-2.5 px-2.5 py-1.5 hover:bg-muted/50 has-data-checked:bg-accent">
+              <Checkbox
+                checked={ids.includes(id)}
+                // O horário precisa de pelo menos um perfil.
+                disabled={ids.length === 1 && ids.includes(id)}
+                onCheckedChange={(checked) => onChange(checked ? [...ids, id] : ids.filter((other) => other !== id))}
+              />
+              <span className="min-w-0 font-medium wrap-anywhere">{accountLabel({ platform, handle })}</span>
+            </label>
+          ))}
+        </div>
+        <Button type="button" variant="outline" size="sm" disabled={!chosen} onClick={() => onChange(accounts.map(({ id }) => id))}>Rodar todos neste horário</Button>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+interface TimesFieldProps extends FieldProps {
+  devices: AgendaDevice[]
+}
+
+const TimesField = ({ control, devices }: TimesFieldProps): ReactNode => {
   const { field, fieldState } = useController({ control, name: 'times' })
+  const own = useController({ control, name: 'timeAccounts' })
+  const [deviceIds, accountIds] = useWatch({ control, name: ['deviceIds', 'accountIds'] })
   const [draft, setDraft] = useState('')
+  const [problem, setProblem] = useState('')
   const titleId = useId()
   const times = field.value
-  const canAdd = draft !== '' && !times.includes(draft)
+  const timeAccounts = own.field.value ?? {}
+  const accounts = devices.filter(({ id }) => deviceIds.includes(id)).flatMap((device) => device.accounts).filter(({ id }) => accountIds.includes(id))
+  // O horário removido e o perfil desmarcado saem das escolhas. Escolher todos é o mesmo que não escolher.
+  const pruned = pruneTimeAccounts({ accountIds: accounts.map(({ id }) => id), timeAccounts }, times)
+  const changed = JSON.stringify(pruned) !== JSON.stringify(timeAccounts)
+  const setTimeAccounts = own.field.onChange
+  useEffect(() => {
+    if (changed) setTimeAccounts(pruned)
+  })
   const add = (): void => {
-    if (!canAdd) return
-    field.onChange([...times, draft].toSorted())
+    if (draft === '') return
+    const time = parseTime(draft)
+    if (!time) return setProblem('Use um horário como 09:30.')
+    if (times.includes(time)) return setProblem(`${time} já está na lista.`)
+    field.onChange([...times, time].toSorted())
     setDraft('')
+    setProblem('')
   }
-  // Sem isto, Enter no campo de hora salvaria o agendamento sem o horário digitado.
-  const addOnEnter = (event: KeyboardEvent): void => {
-    if (event.key !== 'Enter') return
+  // Sem isto, Enter no campo salvaria o agendamento sem o horário digitado.
+  // Espaço e vírgula também adicionam, para digitar um horário atrás do outro.
+  const addOnKey = (event: KeyboardEvent): void => {
+    if (!['Enter', ' ', ','].includes(event.key)) return
     event.preventDefault()
     add()
+  }
+  // Quem digita o horário inteiro e vai direto salvar não perde o que digitou.
+  const addWhenComplete = (): void => {
+    if (/^\d{1,2}:\d{2}$/.test(draft)) add()
   }
   return (
     <FieldSet aria-labelledby={titleId} className="gap-2">
@@ -101,6 +172,9 @@ const TimesField = ({ control }: FieldProps): ReactNode => {
         {times.map((time) => (
           <span key={time} className="inline-flex h-9 items-center gap-0.5 rounded-lg bg-secondary pr-1 pl-3 font-semibold text-secondary-foreground tabular-nums">
             {time}
+            {accounts.length > 1 && (
+              <TimeProfiles time={time} accounts={accounts} chosen={pruned[time]} onChange={(ids) => setTimeAccounts({ ...pruned, [time]: ids })} />
+            )}
             <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remover ${time}`} onClick={() => field.onChange(times.filter((other) => other !== time))}>
               <XIcon aria-hidden />
             </Button>
@@ -108,18 +182,29 @@ const TimesField = ({ control }: FieldProps): ReactNode => {
         ))}
         <span className="flex gap-1.5">
           <Input
-            type="time"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={5}
+            placeholder="09:30"
             aria-label="Novo horário"
-            aria-invalid={fieldState.invalid}
-            className="h-9 w-28 md:h-9"
+            aria-invalid={fieldState.invalid || problem !== ''}
+            className="h-9 w-20 text-center tabular-nums md:h-9"
             value={draft}
-            onChange={(event) => setDraft(event.currentTarget.value)}
-            onKeyDown={addOnEnter}
+            onChange={(event) => {
+              setDraft(maskTime(event.currentTarget.value))
+              setProblem('')
+            }}
+            onKeyDown={addOnKey}
+            onBlur={addWhenComplete}
           />
-          <Button type="button" variant="outline" disabled={!canAdd} onClick={add}><PlusIcon data-icon="inline-start" />Adicionar</Button>
+          {/* Sem tirar o foco do campo, dá para seguir digitando o próximo horário. */}
+          <Button type="button" variant="outline" disabled={draft === ''} onMouseDown={(event) => event.preventDefault()} onClick={add}>
+            <PlusIcon data-icon="inline-start" />Adicionar
+          </Button>
         </span>
       </div>
-      <FieldError errors={[fieldState.error].flat()} />
+      <FieldError errors={[problem ? { message: problem } : undefined, fieldState.error, own.fieldState.error].flat()} />
     </FieldSet>
   )
 }
@@ -133,23 +218,26 @@ interface AccountsFieldProps extends FieldProps {
 }
 
 const AccountsField = ({ control, devices }: AccountsFieldProps): ReactNode => {
-  const device = useController({ control, name: 'deviceId' })
+  const device = useController({ control, name: 'deviceIds' })
   const { field, fieldState } = useController({ control, name: 'accountIds' })
   const titleId = useId()
-  const radioId = useId()
   const selected = field.value
-  const accounts = devices.find(({ id }) => id === device.field.value)?.accounts ?? []
+  const chosen = devices.filter(({ id }) => device.field.value.includes(id))
+  const accounts = chosen.flatMap((own) => own.accounts)
   const running = accounts.filter(({ id, reason }) => selected.includes(id) && !staysOut(reason)).length
   const allSelected = accounts.length > 0 && selected.length === accounts.length
-  const choose = (id: number): void => {
-    device.field.onChange(id)
-    field.onChange(defaultAccounts(devices.find((other) => other.id === id)))
+  /** Marcar um celular traz os perfis dele que têm o que aquecer. Desmarcar leva todos embora. */
+  const toggle = (own: AgendaDevice, checked: boolean): void => {
+    device.field.onChange(devices.filter(({ id }) => (id === own.id ? checked : device.field.value.includes(id))).map(({ id }) => id))
+    const theirs = own.accounts.map(({ id }) => id)
+    const kept = selected.filter((id) => !theirs.includes(id))
+    field.onChange(checked ? [...kept, ...defaultAccounts(own)] : kept)
   }
   return (
     <FieldSet aria-labelledby={titleId} className="gap-2">
       <div className="flex items-center justify-between gap-2">
         <FieldTitle id={titleId}>
-          {devices.length > 1 ? 'Celular e perfis' : 'Perfis'}
+          {devices.length > 1 ? 'Celulares e perfis' : 'Perfis'}
           <span className="font-normal text-muted-foreground">
             {running === selected.length ? pluralize(selected.length, 'perfil', 'perfis') : `${running} de ${selected.length} rodam`}
           </span>
@@ -159,35 +247,49 @@ const AccountsField = ({ control, devices }: AccountsFieldProps): ReactNode => {
         </Button>
       </div>
       {devices.length > 1 && (
-        <RadioGroup aria-label="Celular" value={device.field.value} onValueChange={(id) => choose(Number(id))} className="grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
-          {devices.map(({ id, name, connected, problem, accounts: own }) => (
-            <Label key={id} htmlFor={`${radioId}-${id}`} className="min-h-11 cursor-pointer rounded-lg border border-input px-3 py-2 has-data-checked:border-primary has-data-checked:bg-accent">
-              <RadioGroupItem id={`${radioId}-${id}`} value={id} />
+        <div role="group" aria-label="Celulares" className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-2">
+          {devices.map((own) => (
+            <Label key={own.id} className="min-h-11 cursor-pointer rounded-lg border border-input px-3 py-2 has-data-checked:border-primary has-data-checked:bg-accent">
+              <Checkbox checked={device.field.value.includes(own.id)} onCheckedChange={(checked) => toggle(own, checked)} />
               <span className="grid min-w-0 gap-1">
-                <span className="truncate font-semibold">{name}</span>
+                <span className="truncate font-semibold">{own.name}</span>
                 <span className="text-[13px] font-normal text-muted-foreground">
-                  {pluralize(own.length, 'perfil', 'perfis')}{!(connected && !problem) && ' · desconectado'}
+                  {pluralize(own.accounts.length, 'perfil', 'perfis')}{!(own.connected && !own.problem) && ' · desconectado'}
                 </span>
               </span>
             </Label>
           ))}
-        </RadioGroup>
+        </div>
       )}
-      {accounts.length === 0 ? (
-        <p className="text-pretty text-muted-foreground">Nenhuma conta neste celular. Marque as contas dele em Aparelhos.</p>
+      {chosen.length === 0 && devices.length > 1 ? (
+        <p className="text-pretty text-muted-foreground">Marque pelo menos um celular.</p>
+      ) : accounts.length === 0 ? (
+        <p className="text-pretty text-muted-foreground">
+          {chosen.length > 1 ? 'Nenhuma conta nesses celulares. Marque as contas deles em Aparelhos.' : 'Nenhuma conta neste celular. Marque as contas dele em Aparelhos.'}
+        </p>
       ) : (
         <div className="max-h-52 divide-y overflow-y-auto rounded-lg border">
-          {accounts.map(({ id, platform, handle, reason }) => (
-            <label key={id} className="flex min-h-10 cursor-pointer items-center gap-3 px-3 py-1.5 hover:bg-muted/50 has-data-checked:bg-accent">
-              <Checkbox
-                checked={selected.includes(id)}
-                onCheckedChange={(checked) => field.onChange(checked ? [...selected, id] : selected.filter((other) => other !== id))}
-              />
-              <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-                <span className="font-medium wrap-anywhere">{accountLabel({ platform, handle })}</span>
-                <span className={cn('text-xs empty:hidden', staysOut(reason) ? 'font-medium text-success' : 'text-muted-foreground')}>{describeReason(reason)}</span>
-              </span>
-            </label>
+          {chosen.map((own) => (
+            <Fragment key={own.id}>
+              {/* Com mais de um celular, a fila passa por um de cada vez, na ordem em que os perfis foram marcados. */}
+              {chosen.length > 1 && (
+                <p className="bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+                  {own.name}{own.accounts.length === 0 && ' · nenhuma conta'}
+                </p>
+              )}
+              {own.accounts.map(({ id, platform, handle, reason }) => (
+                <label key={id} className="flex min-h-10 cursor-pointer items-center gap-3 px-3 py-1.5 hover:bg-muted/50 has-data-checked:bg-accent">
+                  <Checkbox
+                    checked={selected.includes(id)}
+                    onCheckedChange={(checked) => field.onChange(checked ? [...selected, id] : selected.filter((other) => other !== id))}
+                  />
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                    <span className="font-medium wrap-anywhere">{accountLabel({ platform, handle })}</span>
+                    <span className={cn('text-xs empty:hidden', staysOut(reason) ? 'font-medium text-success' : 'text-muted-foreground')}>{describeReason(reason)}</span>
+                  </span>
+                </label>
+              ))}
+            </Fragment>
           ))}
         </div>
       )}
@@ -330,8 +432,8 @@ interface SummaryProps extends FieldProps {
 
 /** O que foi marcado, em uma frase, com as próximas execuções e o aviso de horários que se encostam. */
 const Summary = ({ control, devices, others, problems }: SummaryProps): ReactNode => {
-  const [days, times, deviceId, accountIds, minutes, maxMinutes, late, agent] =
-    useWatch({ control, name: ['days', 'times', 'deviceId', 'accountIds', 'minutes', 'maxMinutes', 'late', 'agent'] })
+  const [days, times, deviceIds, accountIds, minutes, maxMinutes, late, agent] =
+    useWatch({ control, name: ['days', 'times', 'deviceIds', 'accountIds', 'minutes', 'maxMinutes', 'late', 'agent'] })
   const problem = problems?.[agent]
   const now = new Date()
   const accounts = devices.flatMap((device) => device.accounts)
@@ -342,7 +444,8 @@ const Summary = ({ control, devices, others, problems }: SummaryProps): ReactNod
     days: other.days, times: other.times, span: longestRun(running(other.accountIds), other.minutes, other.maxMinutes),
   })))
   const upcoming = nextOccurrences({ days, times }, now, 3).map((date) => describeWhen(date, now).toLowerCase().replace(',', ''))
-  const device = devices.find(({ id }) => id === deviceId)
+  // O celular marcado sem nenhum perfil não entra no agendamento.
+  const used = devices.filter(({ id, accounts: own }) => deviceIds.includes(id) && own.some((account) => accountIds.includes(account.id)))
   const title = days.length === 0 ? 'Escolha os dias' : times.length === 0 ? 'Adicione um horário' : `${describeDays(days)}, às ${joinList(times)}`
   return (
     <div className="grid gap-3">
@@ -363,7 +466,7 @@ const Summary = ({ control, devices, others, problems }: SummaryProps): ReactNod
         <span className="text-[13px] text-pretty text-muted-foreground">
           {running(accountIds) === 0
             ? 'Nenhum perfil para rodar agora'
-            : `${upcoming.length > 0 ? `Próximas: ${upcoming.join(' · ')}` : 'Sem próximas execuções'}${device && devices.length > 1 ? ` · ${device.name}` : ''}`}
+            : `${upcoming.length > 0 ? `Próximas: ${upcoming.join(' · ')}` : 'Sem próximas execuções'}${devices.length > 1 ? ` · ${joinList(used.map(({ name }) => name))}` : ''}`}
         </span>
         <span className="text-[13px] text-pretty text-muted-foreground">{describeSettings({ agent, minutes, maxMinutes, late })}</span>
       </p>
@@ -408,14 +511,14 @@ interface ScheduleFormProps {
 const ScheduleForm = ({ schedule, devices, schedules, onSaved }: ScheduleFormProps): ReactNode => {
   // O primeiro aparelho com contas já vem escolhido.
   const first = devices.find(({ accounts }) => accounts.length > 0) ?? devices[0]
-  // A conta que foi para outro celular não aparece na lista: se continuasse marcada, não daria para salvar.
-  const onDevice = new Set(devices.flatMap(({ id, accounts }) => (id === schedule?.deviceId ? accounts.map((account) => account.id) : [])))
+  // A conta que foi para um celular fora do agendamento não aparece na lista: se continuasse marcada, não daria para salvar.
+  const onDevice = new Set(devices.flatMap(({ id, accounts }) => (schedule?.deviceIds.includes(id) ? accounts.map((account) => account.id) : [])))
   const form = useActionForm<ScheduleInput, null>({
     schema: scheduleSchema,
     defaultValues: schedule
       ? { ...schedule, accountIds: schedule.accountIds.filter((id) => onDevice.has(id)), maxMinutes: schedule.maxMinutes ?? '' }
       : {
-          id: null, days: dayPresets.weekdays, times: ['09:00'], deviceId: first?.id, accountIds: defaultAccounts(first),
+          id: null, days: dayPresets.weekdays, times: ['09:00'], deviceIds: first ? [first.id] : [], accountIds: defaultAccounts(first), timeAccounts: {},
           agent: 'codex', minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: true,
         },
     action: saveScheduleAction,
@@ -446,7 +549,7 @@ const ScheduleForm = ({ schedule, devices, schedules, onSaved }: ScheduleFormPro
   const [tab, setTab] = useState<TabId>('schedule')
   const { errors, submitCount } = useFormState({ control: form.control })
   const wrong: Record<TabId, boolean> = {
-    schedule: !!(errors.days ?? errors.times ?? errors.deviceId ?? errors.accountIds),
+    schedule: !!(errors.days ?? errors.times ?? errors.deviceIds ?? errors.accountIds ?? errors.timeAccounts),
     settings: !!(errors.agent ?? errors.minutes ?? errors.maxMinutes ?? errors.late),
   }
   // Um erro na aba fechada impediria salvar sem dizer onde está. Depois de cada tentativa, a janela vai até ele.
@@ -476,7 +579,7 @@ const ScheduleForm = ({ schedule, devices, schedules, onSaved }: ScheduleFormPro
         <div className="grid">
           <TabPanel id="schedule" active={tab}>
             <DaysField control={form.control} />
-            <TimesField control={form.control} />
+            <TimesField control={form.control} devices={devices} />
             <AccountsField control={form.control} devices={devices} />
           </TabPanel>
           <TabPanel id="settings" active={tab}>

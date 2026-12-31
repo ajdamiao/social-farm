@@ -144,12 +144,14 @@ Se você selecionar várias contas, a Farm segue a ordem de seleção, uma por v
 
 ### Agendar as sessões
 
-Em **Agenda → Novo agendamento**, escolha os dias da semana, os horários, o celular e os perfis. Na hora marcada, a Farm abre a fila sozinha, com o mesmo roteiro de **Iniciar sessão**. Na aba **Configurações** da janela ficam a IA que conduz, os minutos por conta e o que fazer quando o horário passa.
+Em **Agenda → Novo agendamento**, escolha os dias da semana, os horários, os celulares e os perfis. Na hora marcada, a Farm abre a fila sozinha, com o mesmo roteiro de **Iniciar sessão**. No campo de horário, basta digitar os números: `0930` vira `09:30`, e Enter adiciona. Na aba **Configurações** da janela ficam a IA que conduz, os minutos por conta e o que fazer quando o horário passa.
 
 - O agendamento só roda com o **painel aberto** (`pnpm start`), o **Mac acordado** e o **celular no cabo e desbloqueado**. - Só uma fila roda por vez. Se o horário chegar com outra fila em andamento ou com o Mac dormindo, a execução espera até 30 minutos, espera o quanto for ou é pulada, conforme **Se o horário passar**. O que não rodou aparece como **Perdida**, com o botão **Rodar agora**.
 - Conta pausada, com aviso recente, já aquecida ou que já fez 2 sessões no dia fica de fora daquela execução.
+- Cada horário pode rodar só alguns perfis: o botão ao lado da hora abre a lista. Sem escolha, o horário roda todos os perfis do agendamento. **Rodar agora** chama todos.
+- Com mais de um celular marcado, a fila é uma só e passa por um perfil de cada vez, na ordem em que foram marcados.
 - **Pular esta** cancela só a próxima execução. O interruptor pausa o agendamento inteiro.
-- Remover um celular em **Aparelhos** exclui os agendamentos dele.
+- Remover um celular em **Aparelhos** exclui os agendamentos que só tinham ele. Os que têm outros celulares continuam com eles.
 
 ## Dúvidas frequentes
 
