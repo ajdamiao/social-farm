@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFailed, vi } from 'vitest'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'ugc-atualizar-'))
 process.env.UGC_DATA_DIR = path.join(dir, 'dados')
@@ -39,14 +39,21 @@ const log = ${JSON.stringify(pnpmLog)}
 fs.appendFileSync(log, process.argv.slice(2).join(' ') + '\\n')
 process.exitCode = fs.readFileSync(log, 'utf8').trim().split('\\n').length > ${failures} ? 0 : 1
 `
-  // O Windows chama o arquivo informado em `npm_execpath`; os outros sistemas procuram `pnpm` no PATH.
+  // O Windows chama o arquivo informado em `npm_execpath` ou o atalho `.cmd`; os outros sistemas procuram `pnpm` no PATH.
   for (const name of ['pnpm', 'pnpm.cjs']) writeFileSync(path.join(bin, name), code, { mode: 0o755 })
+  writeFileSync(path.join(bin, 'pnpm.cmd'), `@"${process.execPath}" "%~dp0pnpm.cjs" %*\r\n`)
 }
 
-const runUpdate = (mode = 'dev'): number | null =>
-  spawnSync(process.execPath, [path.resolve('scripts/atualizar.mjs'), mode], {
-    cwd: local, env: { ...process.env, PATH: bin + path.delimiter + process.env.PATH, npm_execpath: path.join(bin, 'pnpm.cjs') }, encoding: 'utf8',
-  }).status
+const runUpdate = (mode = 'dev'): number | null => {
+  // O Windows não diferencia maiúsculas nos nomes: outra grafia no ambiente levaria ao pnpm de verdade.
+  const inherited = Object.entries(process.env).filter(([name]) => !['PATH', 'NPM_EXECPATH'].includes(name.toUpperCase()))
+  const { status, stdout, stderr } = spawnSync(process.execPath, [path.resolve('scripts/atualizar.mjs'), mode], {
+    cwd: local, encoding: 'utf8',
+    env: { ...Object.fromEntries(inherited), PATH: bin + path.delimiter + process.env.PATH, npm_execpath: path.join(bin, 'pnpm.cjs') },
+  })
+  onTestFailed(() => console.error(stdout, stderr))
+  return status
+}
 
 beforeEach(() => {
   for (const folder of [github, local]) rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })

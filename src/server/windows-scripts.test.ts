@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import sharp from 'sharp'
 import { expect, it, onTestFinished } from 'vitest'
 
@@ -38,9 +39,10 @@ esac
   writeFileSync(preload, "import 'sharp'\nObject.defineProperty(process, 'platform', { value: 'win32' })\n")
   onTestFinished(() => rmSync(preload))
   const target = path.join(dir, 'tela.png')
-  const { stdout } = spawnSync(process.execPath, ['--import', preload, 'scripts/android.mjs', '--serial', 'R5CT', 'screenshot', '-o', target], {
+  const { stdout, stderr } = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, 'scripts/android.mjs', '--serial', 'R5CT', 'screenshot', '-o', target], {
     env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH }, encoding: 'utf8',
   })
+  expect(stderr).toBe('')
   expect(JSON.parse(stdout)).toEqual({ ok: true })
   expect(await sharp(readFileSync(target)).metadata()).toMatchObject({ format: 'png', width: 720, height: 1600 })
 })
