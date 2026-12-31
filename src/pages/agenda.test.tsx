@@ -548,7 +548,7 @@ describe('página da agenda', () => {
     })
   })
 
-  it('em Aparelhos, remover o celular avisa que os agendamentos dele são excluídos', async () => {
+  it('em Aparelhos, remover o celular avisa que os agendamentos que só usam ele são excluídos', async () => {
     const spare = store.insertDevice({ name: 'Reserva', system: 'android', serial: 'SERIE-RESERVA' })
     const eva = account('eva.treina', spare)
     const kept = create()
@@ -561,7 +561,7 @@ describe('página da agenda', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Remover Reserva' }))
     const confirm = await screen.findByRole('alertdialog')
-    expect(confirm).toHaveTextContent('As contas dele ficam sem aparelho até você escolher outro, e os agendamentos dele são excluídos. O histórico de aquecimento não muda.')
+    expect(confirm).toHaveTextContent('As contas dele ficam sem aparelho até você escolher outro, e os agendamentos que só usam ele são excluídos. O histórico de aquecimento não muda.')
     await user.click(within(confirm).getByRole('button', { name: 'Remover aparelho' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remover Reserva' })).toBeNull())
     expect(store.listSchedules().map(({ id }) => id)).toEqual([kept])
