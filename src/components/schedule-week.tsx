@@ -4,7 +4,7 @@ import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitl
 import { addDays } from '@/lib/dates'
 import { accountLabel, formatTime, pluralize } from '@/lib/format'
 import {
-  type RunJob, type RunStatus, type ScheduleRun, dayNames, describeWhen, occurrencesBetween, runsAt, startOfWeek,
+  type RunJob, type RunStatus, type ScheduleRun, accountsAt, dayNames, describeWhen, occurrencesBetween, runsAt, startOfWeek, timeOf,
 } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
 import type { AgendaScreen } from '@/server/screens'
@@ -42,11 +42,16 @@ export const weekEntries = ({ schedules, devices, runs }: Pick<AgendaScreen, 'sc
   const monday = startOfWeek(now)
   const deviceOf = (scheduleId: number): { name: string; index: number; planned: (at: Date) => number } => {
     const schedule = schedules.find(({ id }) => id === scheduleId)
-    const index = devices.findIndex(({ id }) => id === schedule?.deviceId)
-    const accounts = devices[index]?.accounts ?? []
+    const own = schedule?.deviceIds.flatMap((deviceId) => devices.find(({ id }) => id === deviceId) ?? []) ?? []
+    // A cor é a do primeiro celular.
+    const index = own[0] ? devices.indexOf(own[0]) : -1
+    const accounts = own.flatMap((device) => device.accounts)
     return {
-      name: devices[index]?.name ?? 'Celular', index: Math.max(index, 0),
-      planned: (at) => accounts.filter(({ id, reason }) => schedule?.accountIds.includes(id) && runsAt(reason, at, now)).length,
+      name: own[0] ? `${own[0].name}${own.length > 1 ? ` +${own.length - 1}` : ''}` : 'Celular', index: Math.max(index, 0),
+      planned: (at) => {
+        const ids = schedule ? accountsAt(schedule, timeOf(at)) : []
+        return accounts.filter(({ id, reason }) => ids.includes(id) && runsAt(reason, at, now)).length
+      },
     }
   }
   const past = runs.map((run): Entry => {
@@ -172,7 +177,7 @@ interface ScheduleWeekProps {
 export const ScheduleWeek = ({ screen, now }: ScheduleWeekProps): ReactNode => {
   const monday = startOfWeek(now)
   const entries = weekEntries(screen, now)
-  const used = screen.devices.flatMap((device, index) => (screen.schedules.some(({ deviceId }) => deviceId === device.id) ? [{ device, index }] : []))
+  const used = screen.devices.flatMap((device, index) => (screen.schedules.some(({ deviceIds }) => deviceIds.includes(device.id)) ? [{ device, index }] : []))
   return (
     <section aria-labelledby="agenda-semana" className="panel grid gap-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

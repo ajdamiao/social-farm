@@ -3,7 +3,7 @@ import type { Platform } from '@/lib/platform'
 import { inTransaction } from '@/server/db'
 import { pinDefaultIphone } from '@/server/devices'
 import { removeMedia, savePhoto } from '@/server/media'
-import { nextOccurrences } from '@/lib/schedule'
+import { nextOccurrences, pruneTimeAccounts } from '@/lib/schedule'
 import { runScheduleNow } from '@/server/scheduler'
 import { type Result, failure, success } from '@/lib/result'
 import {
@@ -197,11 +197,18 @@ export const saveScheduleAction = async (input: ScheduleInput): Promise<Result<n
   const fields = validate(scheduleSchema, input)
   if (!fields.ok) return fields
   const { id, maxMinutes = null, ...settings } = fields.value
-  if (!getDevice(settings.deviceId)) return failure(DEVICE_GONE, 'deviceId')
-  if (settings.accountIds.some((accountId) => getAccount(accountId)?.deviceId !== settings.deviceId))
-    return failure('Um dos perfis não está mais neste celular. Abra o agendamento de novo.', 'accountIds')
-  if (id === null) insertSchedule({ ...settings, maxMinutes })
-  else if (getSchedule(id)) updateSchedule(id, { ...settings, maxMinutes })
+  if (settings.deviceIds.some((deviceId) => !getDevice(deviceId))) return failure(DEVICE_GONE, 'deviceIds')
+  const used = settings.accountIds.map((accountId) => getAccount(accountId)?.deviceId)
+  if (used.some((deviceId) => !deviceId || !settings.deviceIds.includes(deviceId)))
+    return failure(`Um dos perfis não está mais ${settings.deviceIds.length === 1 ? 'neste celular' : 'nesses celulares'}. Abra o agendamento de novo.`, 'accountIds')
+  const schedule = {
+    ...settings, maxMinutes,
+    // O celular marcado sem nenhum perfil não entra.
+    deviceIds: settings.deviceIds.filter((deviceId) => used.includes(deviceId)),
+    timeAccounts: pruneTimeAccounts(settings, settings.times),
+  }
+  if (id === null) insertSchedule(schedule)
+  else if (getSchedule(id)) updateSchedule(id, schedule)
   else return failure(SCHEDULE_GONE)
   return success(null)
 }

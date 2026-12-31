@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type ScheduleInput, scheduleSchema } from '@/schemas/schedule'
 
 const valid: ScheduleInput = {
-  id: null, days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], deviceId: 1, accountIds: [3, 4], agent: 'codex',
+  id: null, days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], deviceIds: [1], accountIds: [3, 4], agent: 'codex',
   minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: true,
 }
 const problem = (change: Partial<Record<keyof ScheduleInput, unknown>>): string | undefined => {
@@ -12,7 +12,9 @@ const problem = (change: Partial<Record<keyof ScheduleInput, unknown>>): string 
 
 describe('agendamento', () => {
   it('aceita um agendamento completo e mantém os valores', () => {
-    expect(scheduleSchema.parse(valid)).toEqual(valid)
+    expect(scheduleSchema.parse(valid)).toEqual({ ...valid, timeAccounts: {} })
+    const chosen = { ...valid, deviceIds: [1, 2], timeAccounts: { '15:00': [4] } }
+    expect(scheduleSchema.parse(chosen)).toEqual(chosen)
   })
 
   it('aceita os minutos digitados como texto e o máximo vazio como tempo fixo', () => {
@@ -38,8 +40,16 @@ describe('agendamento', () => {
     expect(problem({ times: Array.from({ length: 25 }, (_, hour) => `${String(hour % 24).padStart(2, '0')}:0${Math.floor(hour / 24)}`) })).toBe('times: Use até 24 horários.')
     expect(problem({ accountIds: [3, 3] })).toBe('accountIds: Selecione cada perfil uma vez só.')
     expect(problem({ accountIds: [0] })).toMatch(/^accountIds\.0/)
-    expect(problem({ deviceId: 0 })).toMatch(/^deviceId/)
-    expect(problem({ deviceId: undefined })).toMatch(/^deviceId/)
+    expect(problem({ deviceIds: [0] })).toMatch(/^deviceIds\.0/)
+    expect(problem({ deviceIds: [] })).toBe('deviceIds: Escolha pelo menos um celular.')
+    expect(problem({ deviceIds: [1, 1] })).toBe('deviceIds: Escolha cada celular uma vez só.')
+    expect(problem({ deviceIds: undefined })).toMatch(/^deviceIds/)
+    const gone = 'timeAccounts: Os perfis de um horário não estão mais no agendamento. Confira os horários.'
+    expect(problem({ timeAccounts: { '20:00': [3] } })).toBe(gone)
+    expect(problem({ timeAccounts: { '09:00': [9] } })).toBe(gone)
+    expect(problem({ timeAccounts: { '09:00': [] } })).toBe('timeAccounts.09:00: Escolha pelo menos um perfil para cada horário.')
+    expect(problem({ timeAccounts: { '09:00': [3, 3] } })).toBe('timeAccounts.09:00: Use cada perfil uma vez só.')
+    expect(problem({ timeAccounts: { '9h': [3] } })).toMatch(/^timeAccounts/)
   })
 
   it('aceita os horários das pontas do dia', () => {

@@ -29,8 +29,8 @@ const { getDb } = await import('@/server/db')
 
 const nina = store.insertAccount(1, 'nina.organiza', 'instagram')
 const settings: ScheduleSettings = {
-  deviceId: 1, days: [1, 3, 5], times: ['09:00', '15:00'], accountIds: [nina, 1], agent: 'claude',
-  minutes: 10, maxMinutes: null, late: 'skip', notify: false, stopWhenWarm: true,
+  deviceIds: [1], days: [1, 3, 5], times: ['09:00', '15:00'], accountIds: [nina, 1], agent: 'claude',
+  minutes: 10, maxMinutes: null, late: 'skip', notify: false, stopWhenWarm: true, timeAccounts: {},
 }
 
 beforeEach(() => {
@@ -47,7 +47,7 @@ afterAll(() => {
 
 describe('agendamentos no banco', () => {
   it('cria as tabelas em um banco que já existia, sem mexer nos dados', () => {
-    expect(getDb().prepare('PRAGMA user_version').get()).toEqual({ user_version: 5 })
+    expect(getDb().prepare('PRAGMA user_version').get()).toEqual({ user_version: 7 })
     expect(store.getAccount(1)).toMatchObject({ handle: 'clara.dicas', deviceId: 1 })
     expect(store.listSchedules()).toEqual([])
     expect(store.listScheduleRuns(0)).toEqual([])
@@ -58,6 +58,15 @@ describe('agendamentos no banco', () => {
     const id = store.insertSchedule(settings)
     const saved = { ...settings, id, enabled: true, skipAt: null, checkedAt: new Date(2026, 11, 30, 8).getTime() / 1000 }
     expect(store.getSchedule(id)).toEqual(saved)
+    // Os perfis de cada horário e os celulares, na ordem, também voltam como foram salvos.
+    const other = store.insertDevice({ name: 'iPhone 11', system: 'ios', serial: 'SERIE-DE-TESTE' })
+    const chosen = { ...settings, deviceIds: [other, 1], timeAccounts: { '15:00': [nina] } }
+    const second = store.insertSchedule(chosen)
+    expect(store.getSchedule(second)).toMatchObject(chosen)
+    store.updateSchedule(second, { ...chosen, deviceIds: [1], timeAccounts: { '09:00': [1] } })
+    expect(store.getSchedule(second)).toMatchObject({ deviceIds: [1], timeAccounts: { '09:00': [1] } })
+    store.deleteSchedule(second)
+    store.deleteDevice(other)
     expect(store.listSchedules()).toEqual([saved])
     expect(store.getSchedule(id + 1)).toBeNull()
   })
@@ -85,7 +94,7 @@ describe('agendamentos no banco', () => {
 
   it('esquece o pulo e a espera também quando só o celular ou só os dias mudam', () => {
     const other = store.insertDevice({ name: 'iPhone 11', system: 'ios', serial: 'SERIE-FICTICIA' })
-    for (const change of [{ deviceId: other }, { days: [1, 3] }, { times: ['09:00'] }]) {
+    for (const change of [{ deviceIds: [other] }, { days: [1, 3] }, { times: ['09:00'] }]) {
       const id = store.insertSchedule(settings)
       store.setScheduleSkip(id, 123)
       store.insertScheduleRun(id, 100, 'waiting')
@@ -138,12 +147,17 @@ describe('agendamentos no banco', () => {
     const extra = store.insertAccount(1, 'conta.de.teste')
     const device = store.insertDevice({ name: 'Android', system: 'android', serial: 'SERIE-FICTICIA' })
     const onPhone = store.insertSchedule({ ...settings, accountIds: [extra, 1] })
-    const onAndroid = store.insertSchedule({ ...settings, deviceId: device })
+    const onAndroid = store.insertSchedule({ ...settings, deviceIds: [device] })
     store.deleteAccount(extra)
     expect(store.getSchedule(onPhone)?.accountIds).toEqual([1])
+    const onBoth = store.insertSchedule({ ...settings, deviceIds: [1, device] })
+    store.insertScheduleRun(onAndroid, 100, 'waiting')
     store.deleteDevice(device)
     expect(store.getSchedule(onAndroid)).toBeNull()
+    expect(store.listWaitingRuns()).toEqual([])
     expect(store.getSchedule(onPhone)).not.toBeNull()
+    // Quem tinha outro celular continua com ele.
+    expect(store.getSchedule(onBoth)?.deviceIds).toEqual([1])
   })
 })
 

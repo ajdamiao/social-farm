@@ -58,6 +58,7 @@ Os agendamentos ficam em `schedules`, e cada horário vencido vira uma linha em 
 - A tolerância de atraso vem de **Se o horário passar**: 2 minutos em **Pular a execução**, 30 em **Esperar até 30 min** e sem limite em **Esperar o quanto for**. Passou disso, a execução fica como **Perdida**. De vários horários atrasados do mesmo agendamento, só o mais recente ainda pode rodar.
 - O motivo da perda vem do intervalo entre duas conferências: na primeira do processo, o painel estava fechado; com mais de 2 minutos sem conferir, o Mac estava dormindo; com a fila em uso, outra fila estava rodando.
 - As contas de cada execução são escolhidas na hora, com a mesma regra de `phoneAccount`. Sem nenhuma conta apta, a execução fica como **Não rodou**.
+- Os celulares do agendamento ficam em `schedule_devices`, e a conta que foi para um celular fora dessa lista fica de fora. Os perfis escolhidos para um horário ficam em `schedules.time_accounts`, em JSON (`{ "15:00": [3, 4] }`); o horário ausente roda todos. Quem decide é `accountsAt`, em `src/lib/schedule.ts`.
 - Para testar a regra sem esperar o relógio, chame `runSchedules({ now, start, notify })`, como em `src/server/scheduler.test.ts`.
 
 ## Atualização pela tela

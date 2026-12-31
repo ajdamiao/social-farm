@@ -17,8 +17,8 @@ const devices = [device(1, 'iPhone 16', [[1, ''], [2, 'Limite diário'], [3, 'J�
 
 type Planned = AgendaScreen['schedules'][number]
 const schedule = (change: Partial<Planned> = {}): Planned => ({
-  id: 1, deviceId: 1, days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [1, 2, 3], agent: 'codex', minutes: 10, maxMinutes: 15,
-  late: 'wait', notify: true, stopWhenWarm: true, enabled: true, skipAt: null, checkedAt: 0, ended: false, ...change,
+  id: 1, deviceIds: [1], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [1, 2, 3], agent: 'codex', minutes: 10, maxMinutes: 15,
+  late: 'wait', notify: true, stopWhenWarm: true, enabled: true, skipAt: null, checkedAt: 0, ended: false, timeAccounts: {}, ...change,
 })
 const run = (change: Partial<ScheduleRun> = {}): ScheduleRun => ({
   id: 1, scheduleId: 1, dueAt: at(30, 9), status: 'done', batchId: 'fila', total: 3, done: 3, detail: '', jobs: [], dismissed: false, ...change,
@@ -46,6 +46,21 @@ describe('execuções da semana', () => {
     ])
   })
 
+  it('conta em cada horário só os perfis escolhidos para ele', () => {
+    // Às 15:00 só roda a conta que bateu o limite de hoje: ela volta amanhã.
+    expect(entries({ schedules: [schedule({ timeAccounts: { '15:00': [2] } })] }).slice(0, 3)).toEqual([
+      '30 15:00 iPhone 16 · 0 perfis [planned] próxima',
+      '31 09:00 iPhone 16 · 2 perfis [planned]',
+      '31 15:00 iPhone 16 · 1 perfil [planned]',
+    ])
+  })
+
+  it('soma os perfis de todos os celulares do agendamento, com a cor do primeiro', () => {
+    const both = schedule({ deviceIds: [2, 1], accountIds: [1, 4] })
+    const [first] = weekEntries({ schedules: [both], devices, runs: [] }, now)
+    expect([first?.device, first?.deviceIndex, first?.status]).toEqual(['iPhone 11 +1', 1, '2 perfis'])
+  })
+
   it('não repete o horário que já tem execução registrada', () => {
     // O relógio da tela pode estar um instante atrás do servidor, que já registrou a execução das 15:00.
     expect(entries({ runs: [run({ dueAt: at(30, 15), status: 'running', total: 2, done: 0 })] }).slice(0, 2)).toEqual([
@@ -55,7 +70,7 @@ describe('execuções da semana', () => {
   })
 
   it('marca como próxima a primeira que vai mesmo rodar', () => {
-    const paused = schedule({ id: 2, deviceId: 2, accountIds: [4], times: ['14:00'], enabled: false })
+    const paused = schedule({ id: 2, deviceIds: [2], accountIds: [4], times: ['14:00'], enabled: false })
     const skipping = schedule({ skipAt: at(30, 15) })
     expect(entries({ schedules: [skipping, paused] }).slice(0, 3)).toEqual([
       '30 14:00 iPhone 11 · Pausado [paused]',
@@ -77,7 +92,7 @@ describe('execuções da semana', () => {
 
   it('aguenta a execução de um agendamento ou celular que não está mais na tela', () => {
     const orphan = run({ scheduleId: 99 })
-    const lost = schedule({ id: 2, deviceId: 99, times: ['15:00'] })
+    const lost = schedule({ id: 2, deviceIds: [99], times: ['15:00'] })
     const result = weekEntries({ schedules: [lost], devices, runs: [orphan] }, now)
     expect(result.slice(0, 2).map(({ device: name, deviceIndex, status }) => [name, deviceIndex, status])).toEqual([
       ['Celular', 0, 'Feita · 3 de 3'], ['Celular', 0, '0 perfis'],

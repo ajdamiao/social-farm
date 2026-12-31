@@ -2,7 +2,7 @@ import { nowInSeconds } from '@/lib/dates'
 import { formatTime } from '@/lib/format'
 import { type PhoneBatch, defaultPrompt } from '@/lib/iphone'
 import { type Result, failure, success } from '@/lib/result'
-import { type Schedule, type ScheduleRun, LATE_WAIT_MINUTES, occurrencesBetween } from '@/lib/schedule'
+import { type Schedule, type ScheduleRun, LATE_WAIT_MINUTES, accountsAt, joinList, occurrencesBetween, timeOf } from '@/lib/schedule'
 import { findBatch, latestBatch, phoneAccount, startBatch } from '@/server/iphone-runner'
 import { notifyMac } from '@/server/notify'
 import {
@@ -42,8 +42,8 @@ const outcomeOf = (batch: PhoneBatch): Required<RunOutcome> => {
   return { ...base, status: done > 0 ? 'partial' : 'failed', detail: problem ? `@${problem.handle}: ${problem.detail}` : '' }
 }
 
-const describeRun = ({ dueAt }: ScheduleRun, { deviceId }: Schedule): string =>
-  `A execução das ${formatTime(dueAt)} no ${getDevice(deviceId)?.name ?? 'celular'}`
+const describeRun = ({ dueAt }: ScheduleRun, { deviceIds }: Schedule): string =>
+  `A execução das ${formatTime(dueAt)} no ${joinList(deviceIds.flatMap((id) => getDevice(id)?.name ?? [])) || 'celular'}`
 
 /** Encerra o agendamento que pediu para parar quando não houvesse mais o que aquecer. */
 const endIfWarm = (schedule: Schedule, own: WarmupOverview[]): boolean => {
@@ -52,21 +52,26 @@ const endIfWarm = (schedule: Schedule, own: WarmupOverview[]): boolean => {
   return true
 }
 
-const accountsOf = (schedule: Schedule): WarmupOverview[] => {
+const accountsOf = (ids: number[]): WarmupOverview[] => {
   const { warmups } = listWarmups()
-  return schedule.accountIds.flatMap((id) => warmups.find(({ account }) => account.id === id) ?? [])
+  return ids.flatMap((id) => warmups.find(({ account }) => account.id === id) ?? [])
 }
 
-/** Abre a fila com os perfis que podem rodar agora. Os demais ficam de fora sem falhar a execução. */
-const startRun = async (schedule: Schedule, run: ScheduleRun, start: typeof startBatch): Promise<RunOutcome> => {
-  const own = accountsOf(schedule)
-  const ready = own.filter((warmup) => warmup.device?.id === schedule.deviceId && !phoneAccount(warmup).reason)
+/**
+ * Abre a fila com os perfis que podem rodar agora. Os demais ficam de fora sem falhar a execução.
+ * Sem `ids`, valem os perfis escolhidos para o horário da execução.
+ */
+const startRun = async (
+  schedule: Schedule, run: ScheduleRun, start: typeof startBatch, ids = accountsAt(schedule, timeOf(new Date(run.dueAt * 1000))),
+): Promise<RunOutcome> => {
+  const ready = accountsOf(ids).filter((warmup) => warmup.device && schedule.deviceIds.includes(warmup.device.id) && !phoneAccount(warmup).reason)
   let outcome: RunOutcome
-  if (ready.length === 0) outcome = { status: 'skipped', detail: endIfWarm(schedule, own) ? ALL_WARM : NOTHING_TO_RUN }
+  // O agendamento só se encerra quando todos os perfis dele aqueceram, e não só os deste horário.
+  if (ready.length === 0) outcome = { status: 'skipped', detail: endIfWarm(schedule, accountsOf(schedule.accountIds)) ? ALL_WARM : NOTHING_TO_RUN }
   else {
     try {
-      const ids = ready.map(({ account }) => account.id)
-      outcome = outcomeOf(await start(ids, schedule.minutes, defaultPrompt, schedule.maxMinutes ?? undefined, schedule.agent))
+      const readyIds = ready.map(({ account }) => account.id)
+      outcome = outcomeOf(await start(readyIds, schedule.minutes, defaultPrompt, schedule.maxMinutes ?? undefined, schedule.agent))
     } catch (error) {
       outcome = { status: 'failed', detail: message(error).slice(0, 500), total: ready.length }
     }
@@ -92,7 +97,7 @@ const followBatches = (latest: PhoneBatch | null, schedules: Map<number, Schedul
       // Fila parada pela pessoa não deixa motivo.
       notify(`${describeRun(run, schedule)} ${result}. ${outcome.detail}`.trim())
     }
-    endIfWarm(schedule, accountsOf(schedule))
+    endIfWarm(schedule, accountsOf(schedule.accountIds))
   }
 }
 
@@ -173,7 +178,8 @@ export const runScheduleNow = async (id: number, start: typeof startBatch = star
     const runId = insertScheduleRun(id, nowInSeconds())
     const run = runId === null ? null : getScheduleRun(runId)
     if (!run) return failure('Esse agendamento acabou de rodar. Tente de novo em instantes.')
-    const outcome = await startRun(schedule, run, start)
+    // Fora do horário, rodam todos os perfis do agendamento.
+    const outcome = await startRun(schedule, run, start, schedule.accountIds)
     if (outcome.status === 'running') {
       dismissScheduleAlerts(id)
       return success(null)

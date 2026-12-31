@@ -22,8 +22,8 @@ const devices = [device(1, 'iPhone 16', [[1, 'clara.dicas', ''], [2, 'nina.organ
 type Planned = AgendaScreen['schedules'][number]
 const show = (change: Partial<Planned> = {}, page: Partial<AgendaScreen> = {}): HTMLElement => {
   const schedule: Planned = {
-    id: 1, deviceId: 1, days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [1, 2, 3, 4], agent: 'codex', minutes: 10, maxMinutes: 15,
-    late: 'wait', notify: true, stopWhenWarm: true, enabled: true, skipAt: null, checkedAt: 0, ended: false, ...change,
+    id: 1, deviceIds: [1], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [1, 2, 3, 4], agent: 'codex', minutes: 10, maxMinutes: 15,
+    late: 'wait', notify: true, stopWhenWarm: true, enabled: true, skipAt: null, checkedAt: 0, ended: false, timeAccounts: {}, ...change,
   }
   const agenda: AgendaScreen = { schedules: [schedule], devices, runs: [], alert: null, latestBatchId: null, queueActive: false, ...page }
   renderAt(<TooltipProvider><ul><ScheduleRow schedule={schedule} screen={agenda} now={now} /></ul></TooltipProvider>)
@@ -55,6 +55,21 @@ describe('linha do agendamento', () => {
     const row = show({ accountIds: [1, 4] }, { devices: limited })
     expect(row).toHaveTextContent('@clara.dicas e @ana.fit já fizeram 2 sessões hoje e voltam amanhã')
     expect(row).not.toHaveTextContent('de fora')
+  })
+
+  it('mostra os horários que rodam só alguns perfis', () => {
+    const row = show({ timeAccounts: { '15:00': [4, 1] } })
+    expect(row).toHaveTextContent('Às 15:00, só @clara.dicas e @ana.fit')
+    expect(row).not.toHaveTextContent('Às 09:00')
+    cleanup()
+    expect(show()).not.toHaveTextContent('Às 15:00')
+  })
+
+  it('junta os nomes e os perfis de todos os celulares do agendamento', () => {
+    const two = [device(1, 'iPhone 16', [[1, 'clara.dicas', '']]), device(2, 'iPhone 11', [[4, 'ana.fit', '']])]
+    const row = show({ deviceIds: [1, 2], accountIds: [1, 4] }, { devices: two })
+    expect(row).toHaveTextContent('iPhone 16 e iPhone 11 · GPT · 10 a 15 min por conta')
+    expect(row).toHaveTextContent('@clara.dicas, @ana.fit')
   })
 
   it('mostra o tempo fixo e a IA escolhida', () => {
@@ -94,7 +109,7 @@ describe('linha do agendamento', () => {
   })
 
   it('aguenta o agendamento que ficou sem celular, sem perfis e sem dias', () => {
-    const row = show({ deviceId: 99, days: [] })
+    const row = show({ deviceIds: [99], days: [] })
     expect(row).toHaveTextContent('Celular removido · GPT · 10 a 15 min por conta')
     expect(row).toHaveTextContent('Nenhum perfil')
     expect(row).toHaveTextContent('PróximaSem data')

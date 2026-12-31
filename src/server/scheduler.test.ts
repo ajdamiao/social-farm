@@ -90,8 +90,8 @@ const waitUntil = async (date: Date): Promise<void> => {
 }
 
 const settings: ScheduleSettings = {
-  deviceId: phone, days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [clara, nina, bia], agent: 'codex',
-  minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: false,
+  deviceIds: [phone], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [clara, nina, bia], agent: 'codex',
+  minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: false, timeAccounts: {},
 }
 const create = (change: Partial<ScheduleSettings> = {}): number => store.insertSchedule({ ...settings, ...change })
 const runs = (): ScheduleRun[] => store.listScheduleRuns(0)
@@ -298,6 +298,71 @@ describe('perfis que ficam de fora', () => {
   })
 })
 
+describe('perfis de cada horário', () => {
+  it('roda em cada horário só os perfis escolhidos para ele, na ordem do agendamento, e todos onde nada foi escolhido', async () => {
+    create({ timeAccounts: { '15:00': [bia, clara] } })
+    await waitUntil(at(9))
+    finish(['done'], ['done'], ['done'])
+    await waitUntil(at(15))
+    expect(started.map(({ ids }) => ids)).toEqual([[clara, nina, bia], [clara, bia]])
+    expect(runs()).toMatchObject([{ status: 'done', total: 3 }, { status: 'running', total: 2 }])
+  })
+
+  it('pula o horário cujos perfis não podem rodar, sem encerrar o agendamento que ainda tem o que aquecer', async () => {
+    const id = create({ stopWhenWarm: true, timeAccounts: { '09:00': [bia] } })
+    store.setMarkedWarm(bia, seconds(at(8)))
+    await waitUntil(at(9))
+    expect(runs().map(({ status, detail }) => [status, detail])).toEqual([['skipped', 'Nenhum perfil podia rodar neste horário.']])
+    expect(store.getSchedule(id)?.enabled).toBe(true)
+    await waitUntil(at(15))
+    expect(started.map(({ ids }) => ids)).toEqual([[clara, nina]])
+  })
+
+  it('encerra o agendamento só quando todos os perfis dele aqueceram, e não só os do horário', async () => {
+    const id = create({ stopWhenWarm: true, timeAccounts: { '09:00': [bia] } })
+    for (const account of [clara, nina, bia]) store.setMarkedWarm(account, seconds(at(8)))
+    await waitUntil(at(9))
+    expect(runs().map(({ status, detail }) => [status, detail])).toEqual([['skipped', ALL_WARM]])
+    expect(store.getSchedule(id)?.enabled).toBe(false)
+  })
+
+  it('fora do horário, rodar agora chama todos os perfis do agendamento', async () => {
+    const id = create({ timeAccounts: { '09:00': [nina], '15:00': [bia] } })
+    go(at(10, 12))
+    expect(await runScheduleNow(id, start)).toEqual({ ok: true, value: null })
+    expect(started.map(({ ids }) => ids)).toEqual([[clara, nina, bia]])
+  })
+})
+
+describe('mais de um celular', () => {
+  it('abre uma fila só, com os perfis de todos os celulares na ordem marcada', async () => {
+    create({ deviceIds: [phone, otherPhone], accountIds: [clara, ana, nina] })
+    await waitUntil(at(9))
+    expect(started.map(({ ids }) => ids)).toEqual([[clara, ana, nina]])
+    expect(runs()).toMatchObject([{ status: 'running', total: 3 }])
+  })
+
+  it('deixa de fora o perfil que foi para um celular que não está no agendamento', async () => {
+    create({ deviceIds: [phone], accountIds: [clara, ana] })
+    await waitUntil(at(9))
+    expect(started.map(({ ids }) => ids)).toEqual([[clara]])
+  })
+
+  it('escolhe os perfis de cada horário entre os de todos os celulares', async () => {
+    create({ deviceIds: [phone, otherPhone], accountIds: [clara, ana], timeAccounts: { '09:00': [ana] } })
+    await waitUntil(at(9))
+    expect(started.map(({ ids }) => ids)).toEqual([[ana]])
+  })
+
+  it('cita todos os celulares no aviso de falha', async () => {
+    create({ deviceIds: [phone, otherPhone], accountIds: [clara, ana] })
+    await waitUntil(at(9))
+    finish(['failed', 'O app fechou.'], ['stopped'])
+    await waitUntil(at(9, 30))
+    expect(notices).toEqual(['A execução das 09:00 no iPhone 16 e iPhone 11 falhou. @clara.dicas: O app fechou.'])
+  })
+})
+
 describe('horário que passa', () => {
   it('espera a fila em uso terminar e roda com atraso de até 30 minutos', async () => {
     create()
@@ -398,7 +463,7 @@ describe('horário que passa', () => {
 
   it('abre uma fila por vez quando dois agendamentos caem no mesmo horário', async () => {
     create({ accountIds: [clara] })
-    create({ deviceId: otherPhone, accountIds: [ana] })
+    create({ deviceIds: [otherPhone], accountIds: [ana] })
     await waitUntil(at(9))
     expect(summary()).toEqual(['30 09:00 running', '30 09:00 waiting'])
     finish(['done'])
@@ -640,7 +705,7 @@ describe('pausar e pular', () => {
 describe('rodar agora', () => {
   it('abre a fila na hora, registra a execução e tira os avisos do agendamento', async () => {
     const id = create()
-    const other = create({ deviceId: otherPhone, accountIds: [ana] })
+    const other = create({ deviceIds: [otherPhone], accountIds: [ana] })
     store.insertScheduleRun(id, seconds(at(7)), 'missed', 'O Mac estava dormindo.')
     store.insertScheduleRun(other, seconds(at(7)), 'failed', 'Falhou.')
     go(at(10, 12))

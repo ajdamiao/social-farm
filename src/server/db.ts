@@ -159,6 +159,35 @@ const MIGRATIONS = [
     dismissed INTEGER NOT NULL DEFAULT 0,
     UNIQUE (schedule_id, due_at)
   )`,
+  // Perfis escolhidos por horário, em JSON: { "09:00": [1, 2] }. Horário ausente roda todos os perfis do agendamento.
+  "ALTER TABLE schedules ADD COLUMN time_accounts TEXT NOT NULL DEFAULT '{}'",
+  // O agendamento passa a ter um ou mais celulares, e o que perde o último é excluído em deleteDevice.
+  `CREATE TABLE schedule_devices (
+    schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+    device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (schedule_id, device_id)
+  ) WITHOUT ROWID;
+  INSERT INTO schedule_devices SELECT id, device_id, 0 FROM schedules;
+  CREATE TABLE schedules_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    days TEXT NOT NULL,
+    times TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    minutes INTEGER NOT NULL,
+    max_minutes INTEGER,
+    late TEXT NOT NULL CHECK (late IN ('wait', 'always', 'skip')),
+    notify INTEGER NOT NULL,
+    stop_when_warm INTEGER NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    skip_at INTEGER,
+    checked_at INTEGER NOT NULL,
+    time_accounts TEXT NOT NULL DEFAULT '{}'
+  );
+  INSERT INTO schedules_new
+    SELECT id, days, times, agent, minutes, max_minutes, late, notify, stop_when_warm, enabled, skip_at, checked_at, time_accounts FROM schedules;
+  DROP TABLE schedules;
+  ALTER TABLE schedules_new RENAME TO schedules`,
 ]
 
 const migrate = (database: DatabaseSync): void => {

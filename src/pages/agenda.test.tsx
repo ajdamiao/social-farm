@@ -63,8 +63,8 @@ const ana = account('ana.fit', otherPhone)
 // Quarta, 30 de dezembro de 2026, 13:00. A semana vai de segunda 28 a domingo 3.
 const at = (day: number, hour: number, minute = 0): number => new Date(2026, 11, day, hour, minute).getTime() / 1000
 const base: ScheduleSettings = {
-  deviceId: phone, days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [clara, nina, bia], agent: 'codex',
-  minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: true,
+  deviceIds: [phone], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [clara, nina, bia], agent: 'codex',
+  minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: true, timeAccounts: {},
 }
 const create = (change: Partial<ScheduleSettings> = {}): number => {
   vi.setSystemTime(new Date(2026, 11, 27, 8))
@@ -134,7 +134,7 @@ describe('página da agenda', () => {
 
   it('resume a agenda: próxima execução, ativos, hoje e a semana', async () => {
     const weekdays = create()
-    const daily = create({ deviceId: otherPhone, days: [0, 1, 2, 3, 4, 5, 6], times: ['12:30', '20:00'], accountIds: [ana] })
+    const daily = create({ deviceIds: [otherPhone], days: [0, 1, 2, 3, 4, 5, 6], times: ['12:30', '20:00'], accountIds: [ana] })
     store.setScheduleEnabled(create({ days: [6, 0], times: ['11:00'], accountIds: [clara] }), false)
     store.setMarkedWarm(bia, at(29, 8))
     ran(weekdays, at(28, 9), { total: 3, done: 3 })
@@ -154,7 +154,7 @@ describe('página da agenda', () => {
 
   it('mostra na semana o que rodou, com o resultado, e o que ainda vai rodar', async () => {
     const weekdays = create()
-    const daily = create({ deviceId: otherPhone, days: [0, 1, 2, 3, 4, 5, 6], times: ['20:00'], accountIds: [ana] })
+    const daily = create({ deviceIds: [otherPhone], days: [0, 1, 2, 3, 4, 5, 6], times: ['20:00'], accountIds: [ana] })
     store.setScheduleEnabled(create({ days: [6], times: ['11:00'], accountIds: [clara] }), false)
     store.setMarkedWarm(bia, at(29, 8))
     ran(weekdays, at(28, 9), { total: 3, done: 3 })
@@ -257,7 +257,7 @@ describe('página da agenda', () => {
 
   it('diz quando o celular está no cabo mas ainda pede alguma coisa', async () => {
     create()
-    create({ deviceId: otherPhone, accountIds: [ana] })
+    create({ deviceIds: [otherPhone], accountIds: [ana] })
     connected[0]!.problem = 'Desbloqueie o iPhone.'
     await show()
     expect(screen.getByText('iPhone 16 precisa de atenção')).toBeVisible()
@@ -281,7 +281,7 @@ describe('página da agenda', () => {
 
   it('descreve cada agendamento e quem fica de fora', async () => {
     create()
-    create({ deviceId: otherPhone, days: [6, 0], times: ['11:00'], accountIds: [ana], agent: 'claude', maxMinutes: null })
+    create({ deviceIds: [otherPhone], days: [6, 0], times: ['11:00'], accountIds: [ana], agent: 'claude', maxMinutes: null })
     store.setMarkedWarm(bia, at(29, 8))
     await show()
     expect(weekdaysRow()).toHaveTextContent('De segunda a sexta09:0015:00')
@@ -393,7 +393,7 @@ describe('página da agenda', () => {
 
   it('exclui depois de confirmar', async () => {
     create()
-    const keep = create({ deviceId: otherPhone, days: [6, 0], times: ['11:00'], accountIds: [ana] })
+    const keep = create({ deviceIds: [otherPhone], days: [6, 0], times: ['11:00'], accountIds: [ana] })
     const user = await show()
     await user.click(screen.getByRole('button', { name: 'Excluir o agendamento de segunda a sexta' }))
     const confirm = await screen.findByRole('alertdialog')
@@ -548,11 +548,11 @@ describe('página da agenda', () => {
     })
   })
 
-  it('em Aparelhos, remover o celular avisa que os agendamentos dele são excluídos', async () => {
+  it('em Aparelhos, remover o celular avisa que os agendamentos que só usam ele são excluídos', async () => {
     const spare = store.insertDevice({ name: 'Reserva', system: 'android', serial: 'SERIE-RESERVA' })
     const eva = account('eva.treina', spare)
     const kept = create()
-    create({ deviceId: spare, accountIds: [eva] })
+    create({ deviceIds: [spare], accountIds: [eva] })
     const router = createMemoryRouter(
       [{ path: '/aparelhos', loader: ({ request }) => loadScreen('/aparelhos', request.signal), Component: DevicesPage, HydrateFallback: () => null }],
       { initialEntries: ['/aparelhos'] },
@@ -561,7 +561,7 @@ describe('página da agenda', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Remover Reserva' }))
     const confirm = await screen.findByRole('alertdialog')
-    expect(confirm).toHaveTextContent('As contas dele ficam sem aparelho até você escolher outro, e os agendamentos dele são excluídos. O histórico de aquecimento não muda.')
+    expect(confirm).toHaveTextContent('As contas dele ficam sem aparelho até você escolher outro, e os agendamentos que só usam ele são excluídos. O histórico de aquecimento não muda.')
     await user.click(within(confirm).getByRole('button', { name: 'Remover aparelho' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remover Reserva' })).toBeNull())
     expect(store.listSchedules().map(({ id }) => id)).toEqual([kept])
@@ -569,7 +569,7 @@ describe('página da agenda', () => {
   })
 
   it('aguenta dados incompletos: agendamento sem celular na tela e sem data', async () => {
-    const lost = { ...store.getSchedule(create())!, deviceId: 999, ended: false }
+    const lost = { ...store.getSchedule(create())!, deviceIds: [999], ended: false }
     const noDate = { ...store.getSchedule(create({ times: ['11:00'] }))!, days: [], ended: false }
     const [first] = (await loadScreen<AgendaScreen>('/agenda', new AbortController().signal)).devices
     const page: AgendaScreen = { schedules: [lost, noDate], devices: [first!], runs: [], alert: null, latestBatchId: null, queueActive: false }

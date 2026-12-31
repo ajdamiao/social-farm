@@ -73,8 +73,13 @@ export const setDeviceSerial = (id: number, serial: string): void => {
 }
 
 /** As contas ficam sem aparelho e os agendamentos do aparelho são excluídos. O histórico de aquecimento não muda. */
+/** O agendamento que só tinha este celular vai junto. O que tem outros continua com eles. */
 export const deleteDevice = (id: number): void => {
-  getDb().prepare('DELETE FROM devices WHERE id = ?').run(id)
+  inTransaction(() => {
+    const db = getDb()
+    db.prepare('DELETE FROM devices WHERE id = ?').run(id)
+    db.exec('DELETE FROM schedules WHERE id NOT IN (SELECT schedule_id FROM schedule_devices)')
+  })
 }
 
 export const setAccountDevice = (accountId: number, deviceId: number | null): void => {
@@ -277,18 +282,23 @@ export const listVideosWithCover = (accountId: number): Set<string> =>
   )
 
 const SCHEDULE_QUERY = `
-  SELECT s.id, s.device_id AS deviceId, s.days, s.times, s.agent, s.minutes, s.max_minutes AS maxMinutes, s.late, s.notify,
-    s.stop_when_warm AS stopWhenWarm, s.enabled, s.skip_at AS skipAt, s.checked_at AS checkedAt,
+  SELECT s.id, s.days, s.times, s.agent, s.minutes, s.max_minutes AS maxMinutes, s.late, s.notify,
+    s.stop_when_warm AS stopWhenWarm, s.enabled, s.skip_at AS skipAt, s.checked_at AS checkedAt, s.time_accounts AS timeAccounts,
     (SELECT json_group_array(account_id) FROM (
       SELECT account_id FROM schedule_accounts WHERE schedule_id = s.id ORDER BY position
-    )) AS accountIds
+    )) AS accountIds,
+    (SELECT json_group_array(device_id) FROM (
+      SELECT device_id FROM schedule_devices WHERE schedule_id = s.id ORDER BY position
+    )) AS deviceIds
   FROM schedules s
 `
 
-interface ScheduleRow extends Omit<Schedule, 'days' | 'times' | 'accountIds' | 'notify' | 'stopWhenWarm' | 'enabled'> {
+interface ScheduleRow extends Omit<Schedule, 'days' | 'times' | 'deviceIds' | 'accountIds' | 'timeAccounts' | 'notify' | 'stopWhenWarm' | 'enabled'> {
   days: string
+  deviceIds: string
   times: string
   accountIds: string
+  timeAccounts: string
   notify: number
   stopWhenWarm: number
   enabled: number
@@ -298,7 +308,9 @@ const toSchedule = (row: ScheduleRow): Schedule => ({
   ...row,
   days: row.days.split(',').map(Number),
   times: row.times.split(','),
+  deviceIds: JSON.parse(row.deviceIds),
   accountIds: JSON.parse(row.accountIds),
+  timeAccounts: JSON.parse(row.timeAccounts),
   notify: row.notify === 1,
   stopWhenWarm: row.stopWhenWarm === 1,
   enabled: row.enabled === 1,
@@ -314,15 +326,17 @@ export const getSchedule = (id: number): Schedule | null => {
 }
 
 const scheduleValues = (settings: ScheduleSettings): (string | number | null)[] => [
-  settings.deviceId, settings.days.join(','), settings.times.join(','), settings.agent, settings.minutes, settings.maxMinutes,
-  settings.late, Number(settings.notify), Number(settings.stopWhenWarm),
+  settings.days.join(','), settings.times.join(','), settings.agent, settings.minutes, settings.maxMinutes,
+  settings.late, Number(settings.notify), Number(settings.stopWhenWarm), JSON.stringify(settings.timeAccounts),
 ]
 
-const setScheduleAccounts = (id: number, accountIds: number[]): void => {
+const setScheduleLists = (id: number, { deviceIds, accountIds }: ScheduleSettings): void => {
   const db = getDb()
-  db.prepare('DELETE FROM schedule_accounts WHERE schedule_id = ?').run(id)
-  const insert = db.prepare('INSERT INTO schedule_accounts (schedule_id, account_id, position) VALUES (?, ?, ?)')
-  for (const [position, accountId] of accountIds.entries()) insert.run(id, accountId, position)
+  for (const [table, column, ids] of [['schedule_devices', 'device_id', deviceIds], ['schedule_accounts', 'account_id', accountIds]] as const) {
+    db.prepare(`DELETE FROM ${table} WHERE schedule_id = ?`).run(id)
+    const insert = db.prepare(`INSERT INTO ${table} (schedule_id, ${column}, position) VALUES (?, ?, ?)`)
+    for (const [position, item] of ids.entries()) insert.run(id, item, position)
+  }
 }
 
 /** Horários anteriores a este instante não contam: o agendamento vale daqui para a frente. */
@@ -330,25 +344,25 @@ export const insertSchedule = (settings: ScheduleSettings): number =>
   inTransaction(() => {
     const id = Number(
       getDb().prepare(
-        `INSERT INTO schedules (device_id, days, times, agent, minutes, max_minutes, late, notify, stop_when_warm, checked_at)
+        `INSERT INTO schedules (days, times, agent, minutes, max_minutes, late, notify, stop_when_warm, time_accounts, checked_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(...scheduleValues(settings), nowInSeconds()).lastInsertRowid,
     )
-    setScheduleAccounts(id, settings.accountIds)
+    setScheduleLists(id, settings)
     return id
   })
 
-/** Mudar os dias, os horários ou o celular desfaz o pedido de pular e a espera de execuções que ainda não começaram. */
+/** Mudar os dias, os horários ou os celulares desfaz o pedido de pular e a espera de execuções que ainda não começaram. */
 export const updateSchedule = (id: number, settings: ScheduleSettings): void => {
   inTransaction(() => {
     const db = getDb()
-    const timing = ({ deviceId, days, times }: ScheduleSettings): string => JSON.stringify([deviceId, days.toSorted(), times.toSorted()])
+    const timing = ({ deviceIds, days, times }: ScheduleSettings): string => JSON.stringify([deviceIds.toSorted(), days.toSorted(), times.toSorted()])
     const before = getSchedule(id)
     db.prepare(
-      `UPDATE schedules SET device_id = ?, days = ?, times = ?, agent = ?, minutes = ?, max_minutes = ?, late = ?, notify = ?,
-         stop_when_warm = ? WHERE id = ?`,
+      `UPDATE schedules SET days = ?, times = ?, agent = ?, minutes = ?, max_minutes = ?, late = ?, notify = ?,
+         stop_when_warm = ?, time_accounts = ? WHERE id = ?`,
     ).run(...scheduleValues(settings), id)
-    setScheduleAccounts(id, settings.accountIds)
+    setScheduleLists(id, settings)
     if (before && timing(before) === timing(settings)) return
     db.prepare('UPDATE schedules SET skip_at = NULL, checked_at = ? WHERE id = ?').run(nowInSeconds(), id)
     db.prepare("DELETE FROM schedule_runs WHERE schedule_id = ? AND status = 'waiting'").run(id)
