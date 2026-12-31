@@ -10,7 +10,7 @@
   --shadow-card: 0 0 0 1px var(--border), 0 1px 3px #15213a08;
   --shadow-card-hover: 0 0 0 1px var(--input), 0 3px 10px #182a490d;
   --shadow-control: 0 1px 2px #15213a0a;
-  --shadow-dialog: 0 12px 40px -8px #0f172a26, 0 4px 12px -4px #0f172a14;
+  --shadow-dialog: var(--elevation);
   --ease-soft: cubic-bezier(0.2, 0, 0, 1);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -61,6 +61,7 @@
 
 :root {
   color-scheme: light;
+  --elevation: 0 12px 40px -8px #0f172a26, 0 4px 12px -4px #0f172a14;
   --radius: 0.5rem;
   --background: #f8f9fb;
   --foreground: #191f2d;
@@ -102,6 +103,8 @@
 
 .dark {
   color-scheme: dark;
+  /* No escuro a sombra precisa ser bem mais forte para aparecer. */
+  --elevation: 0 16px 48px -8px #000000b3, 0 4px 12px -4px #00000080;
   --background: #0e121a;
   --foreground: #e8ecf4;
   --card: #171d29;
