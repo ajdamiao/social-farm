@@ -10,7 +10,9 @@ A fila aceita contas das duas redes e de vários aparelhos na ordem de seleção
 
 No TikTok, o relógio só começa quando a ponte encontra o @ da conta no cabeçalho do próprio perfil. Ela reconhece o botão **Mudar de conta** ou a combinação de **Editar**, **Menu** e **Privado**. O @ de um vídeo ou da biografia não vale como confirmação.
 
-Com mais de uma conta no mesmo iPhone, a IA troca pelo botão **Mudar de conta**. A lista de contas não entra na leitura da tela, só na captura. Por isso a ponte avisa quando a lista está aberta, e a IA escolhe a conta pelo nome que vê na imagem. Depois de iniciar, a ponte não deixa trocar de conta.
+Com mais de uma conta no mesmo iPhone, a IA troca pelo botão **Mudar de conta**. A lista de contas não entra na leitura da tela, só na captura. Por isso a ponte avisa quando a lista está aberta, e a IA escolhe a conta pelo nome que vê na imagem. Depois de iniciar, a ponte não deixa trocar de conta. Quando o nome do perfil ocupa duas linhas, o TikTok tira o botão da leitura e a seta passa a fazer parte do texto do nome: a ponte toca nesse ponto quando a IA pede **Mudar de conta**.
+
+No Instagram, o nome do perfil aparece no botão do topo e em uma aba abaixo da biografia. Quando a IA toca no nome, a ponte usa o botão do topo, que abre o seletor de contas.
 
 No Instagram, o agente abre o perfil, confere o nome de usuário e só então inicia a contagem. Ele navega pelos Reels, pode buscar temas em Explorar e confere as curtidas no próprio vídeo. Ao fim do tempo, volta ao perfil. Sem a confirmação final da conta, a sessão fica fora do histórico.
 
