@@ -63,6 +63,37 @@ it('recusa permissões no TikTok e relê o perfil depois de dispensar a janela',
   }
 })
 
+it('avisa que a lista de contas não aparece na leitura, troca pelo ponto e não deixa trocar depois de iniciar', async () => {
+  const { call, file, screen, close } = profileBridge('nina', 3)
+  const closed = (handle: string): void => screen('Editar', 'Menu', 'Mudar de conta', handle, 'Início', 'Perfil')
+  // Com a lista aberta, somem a barra do topo e as abas.
+  const open = (handle: string): void => screen('Mudar de conta', handle)
+  try {
+    closed('@outra')
+    expect(await call('ler')).not.toHaveProperty('aviso')
+    expect(await call('tocar', 'Mudar de conta')).toMatchObject({ aviso: expect.stringContaining('só aparece em ver') })
+    open('@outra')
+    expect(await call('ler')).toMatchObject({ aviso: expect.stringContaining('Use ver para achar nina') })
+    expect(await call('tocar', '126,378')).toMatchObject({ segundosRestantes: null })
+    screen('Encontrar contatos', 'Não permitir', 'Abrir configurações')
+    expect(await call('ler')).toMatchObject({ saidas: ['Não permitir'] })
+    expect(await call('tocar', 'Abrir configurações')).toContain('permissões')
+    open('@nina')
+    expect(await call('ler')).toMatchObject({ aviso: expect.stringContaining('A conta já é @nina') })
+    expect(await call('iniciar')).toMatchObject({ segundosRestantes: 180 })
+    expect(await call('ler')).toMatchObject({ aviso: expect.stringContaining('Não troque de conta durante a sessão') })
+    expect(await call('tocar', '126,378')).toContain('Não troque de conta')
+    expect(await call('tocar', 'Mudar de conta')).not.toHaveProperty('aviso')
+    closed('@nina')
+    expect(await call('tocar', 'Mudar de conta')).toBe('Não troque de conta durante a sessão.')
+    expect(readFileSync(file('calls'), 'utf8').match(/^tap .*$/gm)).toEqual([
+      'tap Mudar de conta --no-wait', 'tap 126,378 --no-wait', 'tap Mudar de conta --no-wait',
+    ])
+  } finally {
+    close()
+  }
+})
+
 it('reconhece o perfil da Clara sem o botão Mudar de conta, mas não o feed, a bio ou outra conta', async () => {
   const handle = 'clara.dicas.de.c'
   const { call, file, screen, close } = profileBridge(handle, 11)
