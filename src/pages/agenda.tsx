@@ -1,20 +1,28 @@
-import { CalendarCheckIcon, CalendarClockIcon, CalendarPlusIcon, ClockIcon, ListChecksIcon, TriangleAlertIcon } from 'lucide-react'
+import {
+  CalendarCheckIcon, CalendarClockIcon, CalendarDaysIcon, CalendarPlusIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, ListChecksIcon, TriangleAlertIcon,
+} from 'lucide-react'
 import { type ReactNode, useEffect } from 'react'
-import { Link, useLoaderData, useRevalidator } from 'react-router'
+import { Link, type To, useLoaderData, useRevalidator, useSearchParams } from 'react-router'
+import { AgendaGrid } from '@/components/agenda-grid'
+import { LinkButton } from '@/components/link-button'
 import { Page } from '@/components/page'
 import { PendingButton } from '@/components/pending-button'
 import { ScheduleDialog } from '@/components/schedule-form'
 import { ScheduleRow } from '@/components/schedule-row'
 import { ScheduleWeek, weekEntries } from '@/components/schedule-week'
+import { Section } from '@/components/section'
+import { SchedulePost } from '@/components/soon'
 import { StatCard, StatGroup } from '@/components/stat'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { FieldError } from '@/components/ui/field'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAction } from '@/hooks/use-action'
 import { dismissScheduleAlertsAction, runScheduleNowAction } from '@/lib/actions'
-import { toDay } from '@/lib/dates'
-import { accountLabel, formatTime, pluralize } from '@/lib/format'
+import { addDays, startOfWeek, toDay } from '@/lib/dates'
+import { readWeek } from '@/lib/filters'
+import { accountLabel, formatTime, formatWeek, pluralize } from '@/lib/format'
 import { type ScheduleRun, accountsAt, describeWhen, joinList, nextOccurrences, runsAt, timeOf } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
 import type { AgendaScreen } from '@/server/screens'
@@ -52,7 +60,7 @@ const DeviceStatus = ({ screen: { devices, schedules } }: Pick<ScreenProps, 'scr
 const LiveRun = ({ screen: { runs, schedules, devices, queueActive } }: Pick<ScreenProps, 'screen'>): ReactNode => {
   const run = runs.findLast(({ status }) => status === 'running') ?? runs.findLast(({ status }) => status === 'waiting')
   if (!run && !queueActive) return null
-  const watch = <Button variant="outline" nativeButton={false} render={<Link to="/aquecimento" />}>Acompanhar em Aquecimento</Button>
+  const watch = <Button variant="outline" nativeButton={false} render={<Link to="/" />}>Acompanhar em Hoje</Button>
   if (!run) {
     return (
       <div role="status" className="panel flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3">
@@ -168,6 +176,48 @@ const Stats = ({ screen, now }: ScreenProps): ReactNode => {
   )
 }
 
+const toWeek = (start: Date): To => ({ search: `?semana=${toDay(start)}` })
+
+interface WeekStepProps {
+  week: Date
+  label: string
+  children: ReactNode
+}
+
+const WeekStep = ({ week, label, children }: WeekStepProps): ReactNode => (
+  <Tooltip>
+    <TooltipTrigger render={<LinkButton to={toWeek(week)} replace preventScrollReset variant="outline" size="icon" aria-label={label} />}>{children}</TooltipTrigger>
+    <TooltipContent>{label}</TooltipContent>
+  </Tooltip>
+)
+
+interface WeekPickerProps {
+  start: Date
+}
+
+const WeekPicker = ({ start }: WeekPickerProps): ReactNode => {
+  const thisWeek = startOfWeek(new Date())
+  return (
+    <nav aria-label="Semana" className="flex items-center gap-1">
+      <WeekStep week={addDays(start, -7)} label="Semana anterior"><ChevronLeftIcon /></WeekStep>
+      <p aria-live="polite" className="min-w-44 px-2 text-center text-sm font-semibold tabular-nums">{formatWeek(start)}</p>
+      <WeekStep week={addDays(start, 7)} label="Próxima semana"><ChevronRightIcon /></WeekStep>
+      {toDay(start) !== toDay(thisWeek) && <LinkButton to={toWeek(thisWeek)} replace preventScrollReset variant="ghost">Esta semana</LinkButton>}
+    </nav>
+  )
+}
+
+/** O que cada conta fez na semana, com as setas para ver as outras. */
+const AccountWeek = ({ rows }: Pick<AgendaScreen, 'rows'>): ReactNode => {
+  const [params] = useSearchParams()
+  if (rows.length === 0) return null
+  return (
+    <Section title="Contas na semana" action={<div className="flex flex-wrap items-center gap-2"><WeekPicker start={readWeek(params)} /><SchedulePost /></div>}>
+      <AgendaGrid rows={rows} />
+    </Section>
+  )
+}
+
 /** Com fila rodando ou execução esperando, a tela confere mais vezes. */
 const ACTIVE_REFRESH_MS = 15_000
 const IDLE_REFRESH_MS = 60_000
@@ -191,10 +241,24 @@ export const AgendaPage = (): ReactNode => {
     }
   }, [revalidate, inProgress])
 
-  const { devices, schedules } = screen
+  const { devices, schedules, rows } = screen
   const create = (
     <ScheduleDialog devices={devices} schedules={schedules} trigger={<Button><CalendarPlusIcon data-icon="inline-start" />Novo agendamento</Button>} />
   )
+
+  if (schedules.length === 0 && rows.length === 0) {
+    return (
+      <Page title={TITLE}>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><CalendarDaysIcon /></EmptyMedia>
+            <EmptyTitle>A agenda mostra a semana das contas ativas. Ainda não há nenhuma.</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent><LinkButton to="/contas">Ver contas</LinkButton></EmptyContent>
+        </Empty>
+      </Page>
+    )
+  }
 
   if (schedules.length === 0 && !devices.some(({ accounts }) => accounts.length > 0)) {
     return (
@@ -206,6 +270,7 @@ export const AgendaPage = (): ReactNode => {
           </EmptyHeader>
           <EmptyContent><Button nativeButton={false} render={<Link to="/aparelhos" />}>Ver aparelhos</Button></EmptyContent>
         </Empty>
+        <AccountWeek rows={rows} />
       </Page>
     )
   }
@@ -221,6 +286,7 @@ export const AgendaPage = (): ReactNode => {
           </EmptyHeader>
           <EmptyContent>{create}</EmptyContent>
         </Empty>
+        <AccountWeek rows={rows} />
       </Page>
     )
   }
@@ -238,6 +304,7 @@ export const AgendaPage = (): ReactNode => {
           <ul className="divide-y">{schedules.map((schedule) => <ScheduleRow key={schedule.id} schedule={schedule} screen={screen} now={now} />)}</ul>
         </Card>
       </section>
+      <AccountWeek rows={rows} />
     </Page>
   )
 }

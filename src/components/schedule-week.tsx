@@ -109,7 +109,7 @@ const jobLabels: Record<RunJob['status'], string> = {
 interface RunDetailsProps {
   run: ScheduleRun
   title: string
-  /** A tela de aquecimento só mostra o log da fila mais recente. */
+  /** A tela Hoje só mostra o log da fila mais recente. */
   latest: boolean
 }
 
@@ -132,7 +132,7 @@ const RunDetails = ({ run, title, latest }: RunDetailsProps): ReactNode => (
         ))}
       </ul>
     )}
-    {latest && <Link to="/aquecimento" className="font-medium text-accent-foreground underline-offset-4 hover:underline">Ver o log em Aquecimento</Link>}
+    {latest && <Link to="/" className="font-medium text-accent-foreground underline-offset-4 hover:underline">Ver o log em Hoje</Link>}
   </>
 )
 

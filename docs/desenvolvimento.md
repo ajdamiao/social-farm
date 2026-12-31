@@ -6,7 +6,7 @@ A tela é React com [Vite](https://vite.dev) e React Router. O servidor é Hono 
 
 | Pasta | O que tem |
 | --- | --- |
-| `src/pages/`, `src/components/` | Tela. Os endereços e o que cada um carrega ficam em `src/router.tsx` |
+| `src/pages/`, `src/components/` | Tela. Os endereços e o que cada um carrega ficam em `src/routes.tsx` |
 | `src/server/` | Banco, TikTok, arquivos, aparelhos e fila de sessões. Só o Node abre estes arquivos |
 | `src/lib/`, `src/schemas/` | Funções puras e regras que os dois lados usam |
 
@@ -37,7 +37,17 @@ Para criar um formulário:
 
 1. Escreva o esquema em `src/schemas/`.
 2. Crie a ação em `src/server/actions.ts` e acrescente a linha dela em `src/lib/actions.ts`. Comece por `validate(esquema, dados)`. Se só o servidor puder achar o erro, devolva `failure('mensagem', 'campo')` e ele aparece no campo certo.
-3. Monte a tela com `useActionForm`, `DialogForm` e os campos de `src/components/form/`. O exemplo mais curto está em `src/components/account-list.tsx`.
+3. Monte a tela com `useActionForm`, `DialogForm` e os campos de `src/components/form/`. O exemplo mais curto está em `src/components/link-account.tsx`.
+
+## O que está marcado como "Em breve"
+
+O agendamento de postagens ainda não existe, mas já tem lugar na tela. O selo e o botão ficam em `src/components/soon.tsx`: procure por `SoonTag` e `SchedulePost` para achar cada ponto a ligar.
+
+| Onde | O que entra |
+| --- | --- |
+| **Hoje**, em **Prontas para postar** | As postagens do dia |
+| **Agenda**, em **Contas na semana** | A postagem no dia marcado. As vagas tracejadas são o `EmptySlot` de `src/components/agenda-grid.tsx` |
+| Cartão da conta aquecida, na página da persona | O agendamento já com a conta escolhida |
 
 ## iPhone e Android
 
@@ -52,7 +62,7 @@ node scripts/android.mjs --serial SERIAL read
 
 ## Agenda
 
-Os agendamentos ficam em `schedules`, e cada horário vencido vira uma linha em `schedule_runs`, com o resultado. Não há processo à parte: `vite.config.ts` chama `runSchedules` (`src/server/scheduler.ts`) quando o servidor sobe e a cada 30 segundos, e ela abre a fila com o mesmo `startBatch` do botão **Iniciar sessão**.
+Os agendamentos ficam em `schedules`, e cada horário vencido vira uma linha em `schedule_runs`, com o resultado. Não há processo à parte: `vite.config.ts` chama `runSchedules` (`src/server/scheduler.ts`) quando o servidor sobe e a cada 30 segundos, e ela abre a fila com o mesmo `startBatch` do botão **Aquecer contas**.
 
 - O temporizador só liga com `UGC_PAINEL`, que `scripts/painel.mjs` define em `pnpm dev` e `pnpm start`. Testes e um `vite` solto não abrem sessão.
 - A tolerância de atraso vem de **Se o horário passar**: 2 minutos em **Pular a execução**, 30 em **Esperar até 30 min** e sem limite em **Esperar o quanto for**. Passou disso, a execução fica como **Perdida**. De vários horários atrasados do mesmo agendamento, só o mais recente ainda pode rodar.
