@@ -1,5 +1,6 @@
 import { type LoaderFunctionArgs, createBrowserRouter } from 'react-router'
 import { loadScreen } from '@/lib/load-screen'
+import { AgendaPage } from '@/pages/agenda'
 import { PageError, PanelError } from '@/pages/error'
 import { DevicesPage } from '@/pages/devices'
 import { HomePage } from '@/pages/home'
@@ -8,7 +9,9 @@ import { NotFoundPage } from '@/pages/not-found'
 import { PersonaPage } from '@/pages/persona'
 import { WarmupPage } from '@/pages/warmup'
 import { WarmupAccountPage } from '@/pages/warmup-account'
-import type { DevicesScreen, HomeScreen, PanelScreen, PersonaScreen, WarmupAccountScreen, WarmupScreen } from '@/server/screens'
+import type {
+  AgendaScreen, DevicesScreen, HomeScreen, PanelScreen, PersonaScreen, WarmupAccountScreen, WarmupScreen,
+} from '@/server/screens'
 
 const searchOf = (request: Request): string => new URL(request.url).search
 
@@ -44,6 +47,11 @@ export const router = createBrowserRouter([
             loader: ({ request, params }: LoaderFunctionArgs) =>
               loadScreen<WarmupAccountScreen>(`/aquecimento/${params.id}`, request.signal),
             Component: WarmupAccountPage,
+          },
+          {
+            path: 'agenda',
+            loader: ({ request }: LoaderFunctionArgs) => loadScreen<AgendaScreen>('/agenda', request.signal),
+            Component: AgendaPage,
           },
           {
             path: 'aparelhos',

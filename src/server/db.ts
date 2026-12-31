@@ -124,6 +124,41 @@ const MIGRATIONS = [
   INSERT INTO devices (name, system) VALUES ('iPhone', 'ios');
   ALTER TABLE accounts ADD COLUMN device_id INTEGER REFERENCES devices(id) ON DELETE SET NULL;
   UPDATE accounts SET device_id = (SELECT id FROM devices)`,
+  // Os horários e as execuções ficam em segundos, e os dias da semana seguem Date.getDay.
+  `CREATE TABLE schedules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    days TEXT NOT NULL,
+    times TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    minutes INTEGER NOT NULL,
+    max_minutes INTEGER,
+    late TEXT NOT NULL CHECK (late IN ('wait', 'always', 'skip')),
+    notify INTEGER NOT NULL,
+    stop_when_warm INTEGER NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    skip_at INTEGER,
+    checked_at INTEGER NOT NULL
+  );
+  CREATE TABLE schedule_accounts (
+    schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (schedule_id, account_id)
+  ) WITHOUT ROWID;
+  CREATE TABLE schedule_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    schedule_id INTEGER NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+    due_at INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('waiting', 'running', 'done', 'partial', 'failed', 'missed', 'skipped')),
+    batch_id TEXT,
+    total INTEGER NOT NULL DEFAULT 0,
+    done INTEGER NOT NULL DEFAULT 0,
+    detail TEXT NOT NULL DEFAULT '',
+    jobs TEXT NOT NULL DEFAULT '[]',
+    dismissed INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (schedule_id, due_at)
+  )`,
 ]
 
 const migrate = (database: DatabaseSync): void => {

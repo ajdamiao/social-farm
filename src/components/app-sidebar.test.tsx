@@ -48,6 +48,13 @@ describe('barra lateral', () => {
     expect(course).toHaveAttribute('rel', expect.stringContaining('noreferrer'))
   })
 
+  it('leva às páginas do painel e marca a atual', () => {
+    show('/agenda')
+    const pages = ['Visão geral', 'Aquecimento', 'Agenda', 'Aparelhos'].map((name) => screen.getByRole('link', { name: new RegExp(`^${name}`) }).getAttribute('href'))
+    expect(pages).toEqual(['/', '/aquecimento', '/agenda', '/aparelhos'])
+    expect(current()).toEqual(['/agenda'])
+  })
+
   it('resume a situação de cada persona', () => {
     show('/')
     expect(persona('Ana')).toHaveTextContent('Aquecendo, 4 de 7 dias')

@@ -50,6 +50,16 @@ adb devices
 node scripts/android.mjs --serial SERIAL read
 ```
 
+## Agenda
+
+Os agendamentos ficam em `schedules`, e cada horário vencido vira uma linha em `schedule_runs`, com o resultado. Não há processo à parte: `vite.config.ts` chama `runSchedules` (`src/server/scheduler.ts`) quando o servidor sobe e a cada 30 segundos, e ela abre a fila com o mesmo `startBatch` do botão **Iniciar sessão**.
+
+- O temporizador só liga com `UGC_PAINEL`, que `scripts/painel.mjs` define em `pnpm dev` e `pnpm start`. Testes e um `vite` solto não abrem sessão.
+- A tolerância de atraso vem de **Se o horário passar**: 2 minutos em **Pular a execução**, 30 em **Esperar até 30 min** e sem limite em **Esperar o quanto for**. Passou disso, a execução fica como **Perdida**. De vários horários atrasados do mesmo agendamento, só o mais recente ainda pode rodar.
+- O motivo da perda vem do intervalo entre duas conferências: na primeira do processo, o painel estava fechado; com mais de 2 minutos sem conferir, o Mac estava dormindo; com a fila em uso, outra fila estava rodando.
+- As contas de cada execução são escolhidas na hora, com a mesma regra de `phoneAccount`. Sem nenhuma conta apta, a execução fica como **Não rodou**.
+- Para testar a regra sem esperar o relógio, chame `runSchedules({ now, start, notify })`, como em `src/server/scheduler.test.ts`.
+
 ## Atualização pela tela
 
 O botão **Atualizações** compara a `main` deste Mac com a do GitHub. Cada PR aparece para todo mundo assim que entra na `main`, com o título dela sem o prefixo (`feat(ui): refina o visual` vira "Refina o visual"). Escreva o título pensando em quem usa o painel. PR aberta não aparece.
