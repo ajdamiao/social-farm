@@ -63,6 +63,8 @@ const addTime = async (user: UserEvent, time: string): Promise<void> => {
 const save = (user: UserEvent): Promise<void> => user.click(screen.getByRole('button', { name: 'Salvar agendamento' }))
 const closed = (): Promise<void> => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 const summary = (): HTMLElement => screen.getByRole('status')
+const tab = (name: 'Dias e perfis' | 'Configurações'): HTMLElement => screen.getByRole('tab', { name: new RegExp(name) })
+const settings = (user: UserEvent): Promise<void> => user.click(tab('Configurações'))
 const existing = (change: Partial<Schedule> = {}): Schedule => {
   const id = store.insertSchedule({
     deviceId: otherPhone, days: [0, 1, 2, 3, 4, 5, 6], times: ['12:30', '20:00'], accountIds: [ana], agent: 'claude',
@@ -194,7 +196,7 @@ describe('janela de agendamento', () => {
     expect(screen.getByRole('radio', { name: /iPhone 11/ })).toHaveAccessibleName(/1 perfil · desconectado/)
     expect(screen.queryByRole('checkbox', { name: /clara.dicas/ })).toBeNull()
     expect(profile('ana.fit')).toBeChecked()
-    expect(summary()).toHaveTextContent(/· iPhone 11$/)
+    expect(summary()).toHaveTextContent('seg 09:00 · iPhone 11')
     await save(user)
     await closed()
     expect(store.listSchedules()).toMatchObject([{ deviceId: otherPhone, accountIds: [ana] }])
@@ -232,14 +234,14 @@ describe('janela de agendamento', () => {
     expect(screen.getByText('Nenhuma conta neste celular. Marque as contas dele em Aparelhos.')).toBeVisible()
   })
 
-  it('guarda as opções menos usadas fechadas, com o resumo delas, e salva o que for mudado', async () => {
+  it('guarda as opções menos usadas na aba Configurações, com o resumo delas à vista, e salva o que for mudado', async () => {
     const user = await open()
-    const more = screen.getByRole('button', { name: /Mais opções/ })
-    expect(more).toHaveAttribute('aria-expanded', 'false')
-    expect(more).toHaveTextContent('GPT · 10 a 15 min · espera até 30 min')
+    expect(tab('Dias e perfis')).toHaveAttribute('aria-selected', 'true')
+    expect(summary()).toHaveTextContent('GPT · 10 a 15 min por conta · espera até 30 min')
     expect(screen.queryByRole('radio', { name: 'Claude' })).toBeNull()
-    await user.click(more)
-    expect(more).toHaveAttribute('aria-expanded', 'true')
+    await settings(user)
+    expect(tab('Configurações')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('button', { name: 'Seg' })).toBeNull()
     await user.click(screen.getByRole('radio', { name: 'Claude' }))
     await user.clear(screen.getByRole('spinbutton', { name: /Mínimo/ }))
     await user.type(screen.getByRole('spinbutton', { name: /Mínimo/ }), '12')
@@ -248,8 +250,13 @@ describe('janela de agendamento', () => {
     await user.click(await screen.findByRole('option', { name: 'Pular a execução' }))
     await user.click(screen.getByRole('checkbox', { name: 'Avisar no Mac se falhar ou for perdida' }))
     await user.click(screen.getByRole('checkbox', { name: 'Encerrar quando todos os perfis aquecerem' }))
-    await user.click(more)
-    expect(more).toHaveTextContent('Claude · 12 min · pula se atrasar')
+    expect(summary()).toHaveTextContent('Claude · 12 min por conta · pula se atrasar')
+    // O que foi marcado em uma aba continua lá ao voltar da outra.
+    await user.click(tab('Dias e perfis'))
+    expect(pressed()).toHaveLength(5)
+    expect(screen.queryByRole('radio', { name: 'Claude' })).toBeNull()
+    await settings(user)
+    expect(screen.getByRole('radio', { name: 'Claude' })).toBeChecked()
     await save(user)
     await closed()
     expect(store.listSchedules()).toMatchObject([{ agent: 'claude', minutes: 12, maxMinutes: null, late: 'skip', notify: false, stopWhenWarm: false }])
@@ -258,7 +265,6 @@ describe('janela de agendamento', () => {
   describe('IA conectada', () => {
     const NO_GPT = 'O GPT não está pronto neste Mac. Rode pnpm configurar gpt na pasta do projeto.'
     const NO_CLAUDE = 'O Claude não está pronto neste Mac. Rode pnpm configurar claude na pasta do projeto.'
-    const more = (): HTMLElement => screen.getByRole('button', { name: /Mais opções/ })
     const lastQueue = (agent: string): void => {
       latestBatch()
       getDb().prepare('INSERT INTO phone_batches VALUES (?,0,?,?)').run('fila-anterior', Date.now(), JSON.stringify({ id: 'fila-anterior', agent, jobs: [{ id: 'conta', status: 'done' }], active: false }))
@@ -272,7 +278,7 @@ describe('janela de agendamento', () => {
     it('já marca o Claude para quem só conectou o Claude', async () => {
       connections.codex = NO_GPT
       const user = await open()
-      await waitFor(() => expect(more()).toHaveTextContent('Claude · 10 a 15 min'))
+      await waitFor(() => expect(summary()).toHaveTextContent('Claude · 10 a 15 min'))
       expect(screen.queryByRole('alert')).toBeNull()
       await save(user)
       await closed()
@@ -282,7 +288,7 @@ describe('janela de agendamento', () => {
     it('começa pela IA que conduziu a última fila', async () => {
       lastQueue('claude')
       await open()
-      await waitFor(() => expect(more()).toHaveTextContent('Claude · 10 a 15 min'))
+      await waitFor(() => expect(summary()).toHaveTextContent('Claude · 10 a 15 min'))
     })
 
     it('troca para a outra quando a da última fila não está mais conectada', async () => {
@@ -290,15 +296,15 @@ describe('janela de agendamento', () => {
       connections.claude = NO_CLAUDE
       await open()
       await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
-      expect(more()).toHaveTextContent('GPT · 10 a 15 min')
+      expect(summary()).toHaveTextContent('GPT · 10 a 15 min')
     })
 
     it('avisa quando nenhuma está conectada, sem impedir de salvar', async () => {
       Object.assign(connections, { codex: NO_GPT, claude: NO_CLAUDE })
       const user = await open()
       expect(await screen.findByRole('alert')).toHaveTextContent(`${NO_GPT} Até lá, as execuções deste agendamento falham.`)
-      expect(more()).toHaveTextContent('GPT · 10 a 15 min')
-      await user.click(more())
+      expect(summary()).toHaveTextContent('GPT · 10 a 15 min')
+      await settings(user)
       await user.click(screen.getByRole('radio', { name: 'Claude' }))
       expect(screen.getByRole('alert')).toHaveTextContent(NO_CLAUDE)
       await save(user)
@@ -309,7 +315,7 @@ describe('janela de agendamento', () => {
     it('avisa ao escolher a IA que não está conectada e some ao voltar para a outra', async () => {
       connections.claude = NO_CLAUDE
       const user = await open()
-      await user.click(more())
+      await settings(user)
       await user.click(screen.getByRole('radio', { name: 'Claude' }))
       expect(await screen.findByRole('alert')).toHaveTextContent(NO_CLAUDE)
       await user.click(screen.getByRole('radio', { name: 'GPT' }))
@@ -321,7 +327,7 @@ describe('janela de agendamento', () => {
       const schedule = existing()
       await open(schedule, [schedule])
       expect(await screen.findByRole('alert')).toHaveTextContent(NO_CLAUDE)
-      expect(more()).toHaveTextContent('Claude · 20 min')
+      expect(summary()).toHaveTextContent('Claude · 20 min')
     })
 
     it('respeita a escolha feita antes de a conferência responder', async () => {
@@ -334,7 +340,7 @@ describe('janela de agendamento', () => {
         return answer(address, init)
       })
       const user = await open()
-      await user.click(more())
+      await settings(user)
       await user.click(screen.getByRole('radio', { name: 'Claude' }))
       release()
       expect(await screen.findByRole('alert')).toHaveTextContent(NO_CLAUDE)
@@ -360,7 +366,7 @@ describe('janela de agendamento', () => {
       expect(logged).not.toHaveBeenCalled()
       // Ao abrir de novo, a conferência recomeça.
       await user.click(screen.getByRole('button', { name: 'Abrir' }))
-      await waitFor(() => expect(more()).toHaveTextContent('Claude · 10 a 15 min'))
+      await waitFor(() => expect(summary()).toHaveTextContent('Claude · 10 a 15 min'))
       vi.stubGlobal('fetch', answer)
       logged.mockRestore()
     })
@@ -390,7 +396,7 @@ describe('janela de agendamento', () => {
       await open()
       await new Promise((resolve) => setTimeout(resolve, 30))
       expect(screen.queryByRole('alert')).toBeNull()
-      expect(more()).toHaveTextContent('GPT · 10 a 15 min')
+      expect(summary()).toHaveTextContent('GPT · 10 a 15 min')
       vi.stubGlobal('fetch', answer)
     })
   })
@@ -410,16 +416,42 @@ describe('janela de agendamento', () => {
     expect(store.getSchedule(schedule.id)).toMatchObject({ accountIds: [clara, bia] })
   })
 
-  it('abre as opções sozinha quando o erro está nelas', async () => {
+  it('vai sozinha para a aba que tem o erro, marca essa aba e deixa voltar para a outra', async () => {
     const user = await open()
-    await user.click(screen.getByRole('button', { name: /Mais opções/ }))
+    await settings(user)
     await user.clear(screen.getByRole('spinbutton', { name: /Máximo/ }))
     await user.type(screen.getByRole('spinbutton', { name: /Máximo/ }), '5')
-    await user.click(screen.getByRole('button', { name: /Mais opções/ }))
-    expect(screen.getByRole('button', { name: /Mais opções/ })).toHaveTextContent('duração inválida')
+    expect(summary()).toHaveTextContent('GPT · duração inválida · espera até 30 min')
+    await user.click(tab('Dias e perfis'))
+    expect(screen.queryByRole('img', { name: 'tem erro' })).toBeNull()
     await save(user)
     expect(await screen.findByText('O máximo deve ser pelo menos 1 minuto maior que o mínimo.')).toBeVisible()
-    expect(screen.getByRole('button', { name: /Mais opções/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(tab('Configurações')).toHaveAttribute('aria-selected', 'true')
+    expect(within(tab('Configurações')).getByRole('img', { name: 'tem erro' })).toBeVisible()
+    expect(within(tab('Dias e perfis')).queryByRole('img')).toBeNull()
+    expect(store.listSchedules()).toEqual([])
+    // Com o erro ainda lá, dá para conferir a outra aba sem ser levado de volta.
+    await user.click(tab('Dias e perfis'))
+    expect(tab('Dias e perfis')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: 'Seg' })).toBeVisible()
+  })
+
+  it('volta para a primeira aba quando o erro está nos dias, e fica onde está com erro nas duas', async () => {
+    const user = await open()
+    await user.click(screen.getByRole('button', { name: 'Selecionar todos' }))
+    await user.click(screen.getByRole('button', { name: 'Limpar seleção' }))
+    await settings(user)
+    await save(user)
+    expect(await screen.findByText('Selecione pelo menos um perfil.')).toBeVisible()
+    expect(tab('Dias e perfis')).toHaveAttribute('aria-selected', 'true')
+    expect(within(tab('Dias e perfis')).getByRole('img', { name: 'tem erro' })).toBeVisible()
+    await settings(user)
+    await user.clear(screen.getByRole('spinbutton', { name: /Máximo/ }))
+    await user.type(screen.getByRole('spinbutton', { name: /Máximo/ }), '5')
+    await save(user)
+    expect(await screen.findByText('O máximo deve ser pelo menos 1 minuto maior que o mínimo.')).toBeVisible()
+    expect(tab('Configurações')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getAllByRole('img', { name: 'tem erro' })).toHaveLength(2)
     expect(store.listSchedules()).toEqual([])
   })
 
@@ -432,10 +464,11 @@ describe('janela de agendamento', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('12:40 encosta em outro agendamento. A execução espera a outra terminar, por até 30 min.')
     await addTime(user, '20:00')
     expect(screen.getByRole('alert')).toHaveTextContent('12:40 e 20:00 encostam em outro agendamento.')
-    await user.click(screen.getByRole('button', { name: /Mais opções/ }))
+    await settings(user)
     await user.click(screen.getByRole('combobox', { name: 'Se o horário passar' }))
     await user.click(await screen.findByRole('option', { name: 'Pular a execução' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Se a outra ainda estiver rodando, a execução é pulada.')
+    await user.click(tab('Dias e perfis'))
     await user.click(screen.getByRole('button', { name: 'Sáb' }))
     await user.click(screen.getByRole('button', { name: 'Remover 12:40' }))
     await user.click(screen.getByRole('button', { name: 'Remover 20:00' }))
@@ -449,10 +482,10 @@ describe('janela de agendamento', () => {
     expect(pressed()).toHaveLength(7)
     expect(screen.getByRole('radio', { name: /iPhone 11/ })).toBeChecked()
     expect(profile('ana.fit')).toBeChecked()
-    expect(screen.getByRole('button', { name: /Mais opções/ })).toHaveTextContent('Claude · 20 min · pula se atrasar')
+    expect(summary()).toHaveTextContent('Claude · 20 min por conta · pula se atrasar')
     expect(screen.queryByRole('alert')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Remover 12:30' }))
-    await user.click(screen.getByRole('button', { name: /Mais opções/ }))
+    await settings(user)
     expect(screen.getByRole('spinbutton', { name: /Máximo/ })).toHaveValue(null)
     expect(screen.getByRole('checkbox', { name: 'Avisar no Mac se falhar ou for perdida' })).not.toBeChecked()
     await user.type(screen.getByRole('spinbutton', { name: /Máximo/ }), '25')
