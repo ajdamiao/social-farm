@@ -73,7 +73,7 @@ Os agendamentos ficam em `schedules`, e cada horário vencido vira uma linha em 
 
 ## Atualização pela tela
 
-O botão **Atualizações** compara a `main` deste Mac com a do GitHub. Cada PR aparece para todo mundo assim que entra na `main`, com o título dela sem o prefixo (`feat(ui): refina o visual` vira "Refina o visual"). Escreva o título pensando em quem usa o painel. PR aberta não aparece.
+O botão **Atualizações** compara a `main` deste computador com a do GitHub. Cada PR aparece para todo mundo assim que entra na `main`, com o título dela sem o prefixo (`feat(ui): refina o visual` vira "Refina o visual"). Escreva o título pensando em quem usa o painel. PR aberta não aparece.
 
 | Arquivo | O que faz |
 | --- | --- |

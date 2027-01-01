@@ -3,11 +3,12 @@ import { pathToFileURL } from 'node:url'
 import { getRequestListener } from '@hono/node-server'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { type Connect, type Plugin, isRunnableDevEnvironment } from 'vite'
+import { type Connect, type Plugin, isRunnableDevEnvironment, normalizePath } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { watchSchedules } from './src/server/schedule-timer.ts'
 
-const fromRoot = (...parts: string[]): string => path.resolve(import.meta.dirname, ...parts)
+// Com as barras invertidas do Windows, os filtros abaixo não protegeriam a pasta `data`.
+const fromRoot = (...parts: string[]): string => normalizePath(path.resolve(import.meta.dirname, ...parts))
 
 interface ServerModule {
   app: { fetch: (request: Request) => Response | Promise<Response> }
