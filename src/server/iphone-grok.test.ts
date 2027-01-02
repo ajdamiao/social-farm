@@ -30,9 +30,8 @@ it('dá ao Grok só a ponte, fora da configuração pessoal', () => {
   expect(args.filter((_, index) => args[index - 1] === '--deny')).toEqual(['Read(**)', 'Edit', 'Bash'])
   expect(args).not.toContain('--resume')
   expect(after(args, '--reasoning-effort')).toBe('low')
-  expect(after(args, '--rules')).toContain('chame proximo')
-  expect(after(args, '--rules')).toContain('pelo menos 15 segundos')
-  expect(after(args, '--rules')).toContain('Quem aprova é a pessoa no painel')
+  // Curtidas e comentários seguem o prompt comum: o Grok não pode ter regra própria.
+  expect(after(args, '--rules')).toContain('não muda as regras de curtidas, comentários e segurança')
   expect(after(grok.args({ ...run, thread: 'abc' }), '--resume')).toBe('abc')
   expect(grok.env).toMatchObject({ GROK_HOME: path.join(home, '.social-farm', 'grok'), GROK_CLAUDE_MCPS_ENABLED: 'false', GROK_CURSOR_HOOKS_ENABLED: 'false', GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED: 'false' })
 })

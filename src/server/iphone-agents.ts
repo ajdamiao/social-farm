@@ -41,25 +41,31 @@ interface AgentDriver {
   reader: () => (line: string, at: number) => AgentOutput
 }
 
+/** O Claude e o Grok escrevem quase as mesmas linhas. O que muda é como cada um informa que o serviço caiu. */
+const messagesReader = (log: ReturnType<typeof claudeLogReader>, isOutage: (event: ClaudeEvent) => boolean) =>
+  (line: string, at: number): AgentOutput => {
+    const event: ClaudeEvent = JSON.parse(line)
+    const entries = log(event, at)
+    const failed = event.type === 'result' && event.is_error === true
+    return {
+      thread: event.type === 'system' && event.subtype === 'init' ? event.session_id : undefined,
+      entries,
+      failure: failed ? entries[0]?.text : undefined,
+      outage: failed && isOutage(event),
+      report: event.type === 'result' ? event.structured_output : undefined,
+    }
+  }
+
 /**
  * Pasta do Grok só do painel, com login próprio. Ele não tem opção para ignorar a configuração pessoal de `~/.grok`,
  * e copiar o login de lá derrubaria um dos dois quando o token fosse renovado.
  */
 const GROK_HOME = path.join(homedir(), '.social-farm', 'grok')
-/** Sem isto, o Grok passa a sessão inteira em um ou dois vídeos, conferindo a imagem a cada espera. */
-const GROK_PACE = `Ritmo da navegação, depois de iniciar o relógio:
-- Vá passando os vídeos, como uma pessoa no feed. Para cada um: ler uma vez, assistir e proximo.
-- Na maioria, chame assistir uma única vez, de 8 a 20 segundos, e passe com proximo. Fora do tema ou anúncio: proximo logo após ler.
-- Em cerca de um a cada quatro vídeos do tema, fique mais, até 45 segundos somados. Nunca passe disso no mesmo vídeo, mesmo sem ter chegado ao fim: conte em videosPartial e chame proximo.
-- Não use ver depois de cada assistir. Uma captura a cada três ou quatro vídeos basta para validar a reprodução, ou quando ler não esclarecer a tela.
-- Depois de uma busca, abra um resultado e continue com proximo a partir dele.
-- Aja logo, sem longas análises entre uma ação e outra: o relógio corre enquanto você pensa.
-
-Curtidas e comentários. Estas regras substituem a exigência de ver até o fim para curtir:
-- Curta de 2 a 4 vídeos do tema por sessão, um por autor, com curtir logo após assistir pelo menos 15 segundos somados e antes de proximo. Nunca anúncio, publicidade nem tema sensível. Se curtir falhar, siga sem repetir.
-- Curtir não muda a contagem: vídeo que não chegou ao fim continua em videosPartial.
-- Sugira até dois comentários por sessão, em vídeos do tema e de autores diferentes, se restarem mais de 90 segundos. Abra os comentários, leia, feche, use assistir de novo no mesmo vídeo e chame comentar, com autor e trecho exato da legenda.
-- O texto é curto e específico do vídeo, sem inventar experiência nem citar aplicativo ou marca. Quem aprova é a pessoa no painel. Sem aprovação, siga com proximo.`
+/** Sem isto, o Grok gasta a sessão conferindo a imagem a cada espera. As regras de interação são as do prompt, iguais para toda IA. */
+const GROK_RULES = `O relógio corre enquanto você pensa: aja logo, sem longas análises entre uma ação e outra.
+Leia cada vídeo uma vez. Não use ver depois de cada assistir: uma captura por vídeo basta para validar a reprodução.
+Se um vídeo for longo, não espere o fim: conte em videosPartial e chame proximo.
+Isto não muda as regras de curtidas, comentários e segurança do pedido.`
 const grokPrompt = (folder: string): string => path.join(folder, 'prompt.txt')
 
 /** A pasta da sessão já é a atual e tem `schema.json`. O prompt vai pela entrada padrão, salvo para quem tem `prepare`. */
@@ -114,21 +120,7 @@ export const agentDrivers: Record<AgentId, AgentDriver> = {
       ...(model === 'default' ? [] : ['--model', model]),
       ...(thread ? ['--resume', thread] : []),
     ],
-    reader: () => {
-      const log = claudeLogReader()
-      return (line, at) => {
-        const event: ClaudeEvent = JSON.parse(line)
-        const entries = log(event, at)
-        const failed = event.type === 'result' && event.is_error === true
-        return {
-          thread: event.type === 'system' && event.subtype === 'init' ? event.session_id : undefined,
-          entries,
-          failure: failed ? entries[0]?.text : undefined,
-          outage: failed && (event.api_error_status ?? 0) >= 500,
-          report: event.type === 'result' ? event.structured_output : undefined,
-        }
-      }
-    },
+    reader: () => messagesReader(claudeLogReader(), ({ api_error_status: status }) => (status ?? 0) >= 500),
   },
   grok: {
     status: ['models'],
@@ -173,26 +165,12 @@ export const agentDrivers: Record<AgentId, AgentDriver> = {
       '--allow', 'MCPTool',
       // `use_tool` aceita argumentos vindos de um arquivo; sem leitura, não abre nenhum. `Read` sem o padrão bloquearia `search_tool`.
       ...['Read(**)', 'Edit', 'Bash'].flatMap((rule) => ['--deny', rule]),
-      '--rules', GROK_PACE,
+      '--rules', GROK_RULES,
       // O padrão dele é o alto, que chega a pensar por mais de um minuto entre dois toques.
       '--reasoning-effort', 'low',
       '--json-schema', JSON.stringify(schema),
       ...(thread ? ['--resume', thread] : []),
     ],
-    reader: () => {
-      const log = grokLogReader()
-      return (line, at) => {
-        const event: ClaudeEvent = JSON.parse(line)
-        const entries = log(event, at)
-        const failed = event.type === 'result' && event.is_error === true
-        return {
-          thread: event.type === 'system' && event.subtype === 'init' ? event.session_id : undefined,
-          entries,
-          failure: failed ? entries[0]?.text : undefined,
-          outage: failed && /"http_status":\s*5\d\d|\(5\d\d\)/.test(event.errors?.join(' ') ?? ''),
-          report: event.type === 'result' ? event.structured_output : undefined,
-        }
-      }
-    },
+    reader: () => messagesReader(grokLogReader(), ({ errors }) => /"http_status":\s*5\d\d|\(5\d\d\)/.test(errors?.join(' ') ?? '')),
   },
 }
