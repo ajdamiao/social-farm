@@ -1,6 +1,6 @@
 import { nowInSeconds } from '@/lib/dates'
 import { formatTime } from '@/lib/format'
-import { type PhoneBatch, defaultPrompt } from '@/lib/iphone'
+import { type PhoneBatch, defaultPrompt, scheduleReason } from '@/lib/iphone'
 import { type Result, failure, success } from '@/lib/result'
 import { type Schedule, type ScheduleRun, LATE_WAIT_MINUTES, accountsAt, joinList, occurrencesBetween, timeOf } from '@/lib/schedule'
 import { findBatch, latestBatch, phoneAccount, startBatch } from '@/server/iphone-runner'
@@ -64,7 +64,8 @@ const accountsOf = (ids: number[]): WarmupOverview[] => {
 const startRun = async (
   schedule: Schedule, run: ScheduleRun, start: typeof startBatch, ids = accountsAt(schedule, timeOf(new Date(run.dueAt * 1000))),
 ): Promise<RunOutcome> => {
-  const ready = accountsOf(ids).filter((warmup) => warmup.device && schedule.deviceIds.includes(warmup.device.id) && !phoneAccount(warmup).reason)
+  const ready = accountsOf(ids).filter((warmup) => warmup.device && schedule.deviceIds.includes(warmup.device.id)
+    && !scheduleReason(phoneAccount(warmup).reason, warmup.assessment.state === 'warm'))
   let outcome: RunOutcome
   // O agendamento só se encerra quando todos os perfis dele aqueceram, e não só os deste horário.
   if (ready.length === 0) outcome = { status: 'skipped', detail: endIfWarm(schedule, accountsOf(schedule.accountIds)) ? ALL_WARM : NOTHING_TO_RUN }

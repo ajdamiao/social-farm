@@ -1,6 +1,6 @@
 import { addDays, toDay } from '@/lib/dates'
 import type { ConnectedDevice, Device } from '@/lib/device'
-import type { PhoneAccount } from '@/lib/iphone'
+import { type PhoneAccount, scheduleReason } from '@/lib/iphone'
 import { postingDays } from '@/lib/metrics'
 import type { Platform } from '@/lib/platform'
 import { type Schedule, type ScheduleRun, startOfWeek } from '@/lib/schedule'
@@ -26,10 +26,13 @@ export const panelScreen = (): PanelScreen => ({ navigation: getNavigation(), st
 export interface SessionAccount extends PhoneAccount {
   persona: string
   pending: boolean
+  /** Já cumpriu a regra. Pode rodar de novo, mas só quando a pessoa escolhe. */
+  warm: boolean
 }
 
 const toSessionAccount = (warmup: WarmupOverview): SessionAccount => ({
   ...phoneAccount(warmup), persona: warmup.persona.name, pending: needsWarmupToday(warmup),
+  warm: warmup.assessment.state === 'warm',
 })
 
 export interface TodayScreen {
@@ -207,7 +210,10 @@ export const agendaScreen = async (weekStart: Date, now = new Date()): Promise<A
   const devices = listDevices()
   const { saved } = matchDevices(devices, await connectedDevices())
   const { warmups } = listWarmups()
-  const accounts = warmups.map(phoneAccount)
+  const accounts = warmups.map((warmup): PhoneAccount => {
+    const account = phoneAccount(warmup)
+    return { ...account, reason: scheduleReason(account.reason, warmup.assessment.state === 'warm') }
+  })
   const warm = new Set(warmups.filter(({ assessment }) => assessment.state === 'warm').map(({ account }) => account.id))
   const batch = latestBatch()
   // O agendador só grava o resultado ao conferir a agenda. A execução em andamento mostra a fila como está agora.

@@ -20,7 +20,7 @@ import { listWarmups, type WarmupOverview } from '@/server/warmup-overview'
 import { insertWarmup } from '@/server/store'
 import { phoneSessionSchema } from '@/schemas/iphone'
 import { warmupEntrySchema } from '@/schemas/warmup'
-import { phoneOfflineDelays, phoneRetryDelays, type PhoneAccount, type PhoneBatch, type PhoneJob, type PhoneProgress } from '@/lib/iphone'
+import { DAILY_LIMIT, DAILY_SESSIONS, phoneOfflineDelays, phoneRetryDelays, type PhoneAccount, type PhoneBatch, type PhoneJob, type PhoneProgress } from '@/lib/iphone'
 
 const run = promisify(execFile)
 /** Chama o controle do aparelho com o tempo limite e o PATH da fila. */
@@ -70,11 +70,9 @@ export const phoneAccount = ({ account, persona, device, sessions, assessment }:
       ? 'Pausada'
       : assessment.state === 'warning' || alert
         ? 'Aviso recente'
-        : assessment.state === 'warm'
-          ? 'Já aquecida'
-          : today >= 2
-            ? 'Limite diário'
-            : device ? '' : 'Sem aparelho'
+        : today >= DAILY_SESSIONS
+          ? DAILY_LIMIT
+          : device ? '' : 'Sem aparelho'
   return { id: account.id, platform: account.platform, handle: account.handle, reason, today, device }
 }
 
