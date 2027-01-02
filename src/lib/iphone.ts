@@ -38,6 +38,14 @@ export interface PhoneProgress {
   issue?: { kind: 'profile_unconfirmed' | 'profile_mismatch' | 'read_failed'; message: string; at: number }
 }
 
+/** Sessões que uma conta pode fazer no mesmo dia. */
+export const DAILY_SESSIONS = 2
+/** O único motivo para ficar de fora que passa sozinho, à meia-noite. */
+export const DAILY_LIMIT = 'Limite diário'
+
+/** Uma conta aquecida só roda de novo quando a pessoa escolhe na hora. O agendamento volta a incluí-la se ela esfriar. */
+export const scheduleReason = (reason: string, warm: boolean): string => (warm && (!reason || reason === DAILY_LIMIT) ? 'Já aquecida' : reason)
+
 export const phoneRetryDelays = [3000, 8000] as const
 /** Queda de internet ou do cabo costuma levar mais tempo para voltar. */
 export const phoneOfflineDelays = [3000, 30_000, 120_000] as const
