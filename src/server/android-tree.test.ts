@@ -65,6 +65,18 @@ describe('TikTok no Android', () => {
     expect(profile(read('tiktok', other), 'nina.testa', true).issue.kind).toBe('profile_unconfirmed')
   })
 
+  it('confirma o próprio perfil na versão sem o botão Editar, com o lápis colado no @', () => {
+    const screen = (...extra: Node[]): Element[] => read('tiktok', [
+      button('Visualizações do perfil'), button('Nina1'), button('@nina.testa\uFFFC'), text('0'), text('Seguindo'), text('0'), text('Seguidor'), ...extra,
+    ])
+    const own = screen(button('Menu de perfil'), button('Vídeos privados'))
+    expect(labels(own)).toContain('@nina.testa')
+    expect(profile(own, 'nina.testa', true)).toEqual({ onProfile: true })
+    expect(profile(own, 'bia', true).issue.kind).toBe('profile_mismatch')
+    for (const extra of [[], [button('Menu de perfil')], [button('Vídeos privados')]])
+      expect(profile(screen(...extra), 'nina.testa', true).issue.kind).toBe('profile_unconfirmed')
+  })
+
   it('dá @ ao autor do vídeo, mas não adivinha com os comentários abertos', () => {
     const video = [button('Lia Estuda', tt('title')), button('Curtir vídeo. 1,2 mil curtidas')]
     expect(labels(read('tiktok', video))).toContain('@Lia Estuda')

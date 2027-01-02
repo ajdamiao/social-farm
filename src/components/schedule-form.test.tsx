@@ -14,8 +14,9 @@ import { renderAt } from '@/test/render-at'
 const dir = mkdtempSync(path.join(tmpdir(), 'ugc-agenda-janela-'))
 process.env.UGC_DATA_DIR = dir
 
-// A conferência de verdade chamaria o GPT e o Claude instalados neste Mac.
-const connections: AgentProblems = { codex: '', claude: '' }
+const NO_GROK = 'O Grok não está pronto neste Mac. Rode pnpm configurar grok na pasta do projeto.'
+// A conferência de verdade chamaria as IAs instalados neste Mac.
+const connections: AgentProblems = { codex: '', claude: '', grok: NO_GROK }
 vi.mock('@/server/iphone-runner', async (original) => ({
   ...await original<typeof import('@/server/iphone-runner')>(), checkAgents: async () => ({ ...connections }),
 }))
@@ -80,7 +81,7 @@ describe('janela de agendamento', () => {
 
   beforeEach(() => {
     getDb().exec('DELETE FROM schedules')
-    Object.assign(connections, { codex: '', claude: '' })
+    Object.assign(connections, { codex: '', claude: '', grok: NO_GROK })
     for (const id of [clara, nina, bia]) store.setAccountDevice(id, phone)
   })
 
@@ -460,7 +461,7 @@ describe('janela de agendamento', () => {
     })
 
     it('avisa quando nenhuma está conectada, sem impedir de salvar', async () => {
-      Object.assign(connections, { codex: NO_GPT, claude: NO_CLAUDE })
+      Object.assign(connections, { codex: NO_GPT, claude: NO_CLAUDE, grok: NO_GROK })
       const user = await open()
       expect(await screen.findByRole('alert')).toHaveTextContent(`${NO_GPT} Até lá, as execuções deste agendamento falham.`)
       expect(summary()).toHaveTextContent('GPT · 10 a 15 min')

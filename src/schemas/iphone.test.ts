@@ -16,10 +16,11 @@ describe('phoneSessionSchema', () => {
   })
   it('guarda a IA escolhida e recusa uma desconhecida', () => {
     expect(phoneSessionSchema.parse({ ...session, agent: 'claude' }).agent).toBe('claude')
-    expect(messages({ agent: 'outra' })).toEqual(['Escolha GPT ou Claude.'])
+    expect(messages({ agent: 'outra' })).toEqual(['Escolha GPT, Claude ou Grok.'])
   })
   it('guarda o modelo do Claude e recusa um desconhecido', () => {
     expect(phoneSessionSchema.parse({ ...session, agent: 'claude', model: 'opus' }).model).toBe('opus')
+    expect(phoneSessionSchema.parse({ ...session, agent: 'claude', model: 'claude-opus-4-8' }).model).toBe('claude-opus-4-8')
     expect(messages({ model: '--outra-opcao' })).toEqual(['Escolha um modelo da lista.'])
   })
   it.each(['', 0, -1, true, null, [3], 'abc', Infinity])('recusa duração inválida %o', (minutes) => {

@@ -37,7 +37,7 @@ vi.mock('@/server/iphone-runner', async (original) => {
     db().prepare('INSERT INTO phone_batches VALUES (?,1,?,?)').run(batch.id, Date.now(), JSON.stringify(batch))
     return batch
   }
-  return { ...runner, startBatch, checkAgents: async () => ({ codex: '', claude: '' }) }
+  return { ...runner, startBatch, checkAgents: async () => ({ codex: '', claude: '', grok: '' }) }
 })
 
 const store = await import('@/server/store')

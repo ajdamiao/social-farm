@@ -31,7 +31,7 @@ export interface Schedule extends ScheduleTiming {
   /** Perfis escolhidos para um horário. O horário que não está aqui roda todos os perfis do agendamento. */
   timeAccounts: Record<string, number[]>
   agent: AgentId
-  /** Modelo do Claude, guardado mesmo quando o GPT conduz. */
+  /** Modelo do Claude, guardado mesmo quando outra IA conduz. */
   model: ClaudeModel
   minutes: number
   maxMinutes: number | null

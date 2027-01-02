@@ -87,17 +87,19 @@ const deviceTools: Record<DeviceSystem, { command: string; missing: string }> = 
 const agentProblem = async (agent: AgentId): Promise<string> => {
   const [command, ...first] = agentCommand(agent)
   const { name, setup } = agents[agent]
+  const driver = agentDrivers[agent]
+  const problem = `O ${name} não está pronto neste computador. Rode pnpm configurar ${setup} na pasta do projeto.`
   try {
-    await run(command, [...first, ...agentDrivers[agent].status], { env: env(), timeout: 8000, windowsHide: true })
+    const { stdout, stderr } = await run(command, [...first, ...driver.status], { env: { ...env(), ...driver.env }, timeout: 8000, windowsHide: true })
+    return driver.connected?.(stdout + stderr) === false ? problem : ''
   } catch {
-    return `O ${name} não está pronto neste computador. Rode pnpm configurar ${setup} na pasta do projeto.`
+    return problem
   }
-  return ''
 }
 
 export const checkAgents = async (): Promise<AgentProblems> => {
-  const [codex, claude] = await Promise.all([agentProblem('codex'), agentProblem('claude')])
-  return { codex, claude }
+  const [codex, claude, grok] = await Promise.all([agentProblem('codex'), agentProblem('claude'), agentProblem('grok')])
+  return { codex, claude, grok }
 }
 
 /** Confere a IA escolhida e só as ferramentas dos aparelhos que a fila vai usar. */
@@ -271,7 +273,7 @@ const instagramSearch = 'Se o feed fugir do tema, toque em Explorar e no campo d
 const instructions = {
   tiktok: {
     begin: (handle: string, system: DeviceSystem): string => system === 'android'
-      ? `Vá a Perfil e confira @${handle} no cabeçalho, com o botão Editar visível. Se a conta for outra, toque no nome no topo para abrir a lista de contas. Se @${handle} não estiver na lista, pare. Localize as abas Perfil e Início na tela atual. Chame iniciar no perfil correto antes de navegar. Sem confirmação, não navegue.`
+      ? `Vá a Perfil e confira @${handle} no cabeçalho, com o botão Editar ou com Menu de perfil e Vídeos privados na leitura. Se a conta for outra, toque no nome no topo para abrir a lista de contas. Se @${handle} não estiver na lista, pare. Localize as abas Perfil e Início na tela atual. Chame iniciar no perfil correto antes de navegar. Sem confirmação, não navegue.`
       : `Vá a Perfil e confira @${handle} no cabeçalho. Se a conta for outra, toque em Mudar de conta. A lista de contas abre, mas só aparece em ver, nunca em ler. Use ver, toque uma vez no nome ${handle} da lista pelo ponto x,y e confira o resultado com ler e ver. Nunca toque em Adicionar conta. Se ${handle} não estiver na lista, feche-a e pare. Depois da troca, dispense o que aparecer, volte a Perfil e confira o cabeçalho de novo. O perfil pode mostrar Editar, Menu e Privado sem o botão Mudar de conta: mesmo assim, tocar com "Mudar de conta" abre e fecha a lista, pela seta ao lado do nome. Localize as abas Perfil e Início na tela atual. Chame iniciar no perfil correto, com a lista de contas fechada, antes de navegar. Sem confirmação, não navegue.`,
     finish: 'Após o tempo, reinicie o TikTok e confira a aba Curtido do mesmo perfil.',
   },
@@ -404,12 +406,16 @@ const execute = async (batch: PhoneBatch, job: PhoneJob, about: string): Promise
   const { $schema, ...schema } = z.toJSONSchema(report.required())
   writeFileSync(path.join(cwd, 'schema.json'), JSON.stringify(schema))
   const session = new Promise<void>((resolve, reject) => {
-    const args = driver.args({
+    const agentRun = {
+      folder: cwd,
       bridge: { command: process.execPath, args: [bridge, cwd, job.handle, String(job.minutes), job.platform, job.device.system, job.device.serial ?? ''] },
       schema,
       thread,
       model: batch.model ?? 'default',
-    })
+    }
+    const prompt = thread ? continuePrompt(job) : promptFor(batch, job, about)
+    driver.prepare?.(agentRun, prompt)
+    const args = driver.args(agentRun)
     const [command, ...first] = agentCommand(batch.agent)
     const child = spawn(command, [...first, ...args], {
       // Fora do Windows, o grupo próprio permite encerrar a IA e a ponte de uma vez.
@@ -441,7 +447,7 @@ const execute = async (batch: PhoneBatch, job: PhoneJob, about: string): Promise
     child.stdin.on('error', (error) => {
       failure = message(error)
     })
-    child.stdin.end(thread ? continuePrompt(job) : promptFor(batch, job, about))
+    child.stdin.end(driver.prepare ? undefined : prompt)
     const timer = setInterval(() => {
       try {
         writeFileSync(path.join(cwd, 'lease'), '')

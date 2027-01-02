@@ -134,7 +134,7 @@ const connectionLabel = (agent: AgentId, problem: string | undefined): string =>
 }
 
 /** Quando o próprio painel falha, nenhuma IA pode ser usada. */
-const everyAgent = (problem: string): AgentProblems => ({ codex: problem, claude: problem })
+const everyAgent = (problem: string): AgentProblems => ({ codex: problem, claude: problem, grok: problem })
 
 interface PhoneSessionFormProps {
   accounts: SessionAccount[]

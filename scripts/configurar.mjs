@@ -13,7 +13,7 @@ const { listDevices } = await import('../src/server/store.ts')
 const mac = process.platform === 'darwin'
 const windows = process.platform === 'win32'
 
-// Uma das duas basta. `pnpm configurar claude` ou `pnpm configurar gpt` prepara a escolhida.
+// Uma delas basta. `pnpm configurar claude`, `gpt` ou `grok` prepara a escolhida.
 const agentSetups = {
   codex: { cli: 'Codex CLI', install: 'npm install -g @openai/codex', login: 'codex login' },
   claude: {
@@ -22,6 +22,14 @@ const agentSetups = {
       ? 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"'
       : 'curl -fsSL https://claude.ai/install.sh | bash',
     login: 'claude auth login',
+  },
+  grok: {
+    cli: 'Grok Build',
+    install: windows
+      ? 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://x.ai/cli/install.ps1 | iex"'
+      : 'curl -fsSL https://x.ai/cli/install.sh | bash',
+    // O painel usa um login do Grok separado do pessoal.
+    login: 'node scripts/grok-login.mjs',
   },
 }
 const IPH_INSTALL = 'curl -fsSL https://raw.githubusercontent.com/HyunSeob/iphone-cli/main/install.sh | sh'
@@ -32,13 +40,13 @@ const ADB_INSTALL = {
 const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
 
 // O mesmo PATH da fila: se funciona aqui, funciona no painel.
-const read = (command, args) => {
-  const { status, stdout } = spawnSync(command, args, { env: env(), encoding: 'utf8', timeout: 20_000, windowsHide: true })
-  return { ok: status === 0, stdout: stdout ?? '' }
+const read = (command, args, extra = {}) => {
+  const { status, stdout, stderr } = spawnSync(command, args, { env: { ...env(), ...extra }, encoding: 'utf8', timeout: 20_000, windowsHide: true })
+  return { ok: status === 0, stdout: stdout ?? '', stderr: stderr ?? '' }
 }
 const readAgent = (id, args) => {
   const [file, ...first] = agentCommand(id)
-  return read(file, [...first, ...args])
+  return read(file, [...first, ...args], agentDrivers[id].env)
 }
 
 const ok = (text) => console.log(`✓ ${text}`)
@@ -82,7 +90,11 @@ const androidReady = () => {
   return listed && stdout.split('\n').slice(1).some((line) => /\tdevice$/.test(line.trim()))
 }
 
-const agentReady = (id) => readAgent(id, agentDrivers[id].status).ok
+const agentReady = (id) => {
+  const { status, connected } = agentDrivers[id]
+  const { ok: finished, stdout, stderr } = readAgent(id, status)
+  return finished && connected?.(stdout + stderr) !== false
+}
 
 const agentSteps = (id) => {
   const { cli, install, login } = agentSetups[id]

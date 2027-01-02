@@ -18,6 +18,7 @@ export const env = (): NodeJS.ProcessEnv => {
       // O npm instala o Codex e o Claude Code ao lado do Node, seja qual for o gerenciador de versões.
       path.dirname(process.execPath),
       path.join(homedir(), '.local/bin'),
+      path.join(homedir(), '.grok/bin'),
       // Onde o Android Studio deixa o adb. No Windows, também as pastas do npm e do winget.
       ...(windows
         ? ['Roaming/npm', 'Local/Microsoft/WinGet/Links', 'Local/Android/Sdk/platform-tools'].map((folder) => path.join(homedir(), 'AppData', folder))
@@ -26,7 +27,7 @@ export const env = (): NodeJS.ProcessEnv => {
   }
 }
 
-const agentPackages = { codex: '@openai/codex', claude: '@anthropic-ai/claude-code' }
+const agentPackages = { codex: '@openai/codex', claude: '@anthropic-ai/claude-code', grok: '@xai-official/grok' }
 
 /** Procura o `.exe` da IA ou, se ela veio do npm, o arquivo que o atalho `.cmd` abriria. */
 export const findAgent = (name: keyof typeof agentPackages, folders: string[]): [file: string, ...args: string[]] | null => {

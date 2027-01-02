@@ -28,7 +28,7 @@ export const scheduleSchema = phoneDurationSchema.safeExtend({
   /** Perfis escolhidos para um horário. Sem o horário aqui, rodam todos. */
   timeAccounts: z.record(time, z.array(idSchema).min(1, 'Escolha pelo menos um perfil para cada horário.').refine(once, 'Use cada perfil uma vez só.'))
     .default({}),
-  agent: z.enum(agentIds, 'Escolha GPT ou Claude.'),
+  agent: z.enum(agentIds, 'Escolha GPT, Claude ou Grok.'),
   model: claudeModelSchema,
   late: z.enum(latePolicyIds, 'Escolha o que fazer se o horário passar.'),
   notify: z.boolean(),

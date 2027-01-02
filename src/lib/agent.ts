@@ -2,15 +2,18 @@
 export const agents = {
   codex: { name: 'GPT', setup: 'gpt' },
   claude: { name: 'Claude', setup: 'claude' },
+  grok: { name: 'Grok', setup: 'grok' },
 } as const
 
 export type AgentId = keyof typeof agents
 
-/** Apelidos que o Claude Code aceita em `--model`: cada um abre a versão mais nova. Em `default`, quem escolhe é o Claude Code. */
+/** O que o Claude Code aceita em `--model`: o apelido abre a versão mais nova, e o nome completo fixa uma versão. Em `default`, quem escolhe é o Claude Code. */
 export const claudeModels = {
   default: 'Padrão',
   fable: 'Fable',
   opus: 'Opus',
+  'claude-opus-4-8': 'Opus 4.8',
+  'claude-opus-4-7': 'Opus 4.7',
   sonnet: 'Sonnet',
   haiku: 'Haiku',
 } as const
@@ -21,7 +24,7 @@ export const claudeModelIds = Object.keys(claudeModels) as ClaudeModel[]
 
 export const claudeModelOptions = claudeModelIds.map((value) => ({ value, label: claudeModels[value] }))
 
-/** A IA com o modelo escolhido, como `Claude Opus`. O GPT não usa essa escolha. */
+/** A IA com o modelo escolhido, como `Claude Opus`. O GPT e o Grok não usam essa escolha. */
 export const agentLabel = (agent: AgentId, model: ClaudeModel = 'default'): string =>
   agent === 'claude' && model !== 'default' ? `${agents.claude.name} ${claudeModels[model]}` : agents[agent].name
 

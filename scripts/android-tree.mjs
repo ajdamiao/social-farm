@@ -7,7 +7,10 @@ const isField = (node) => node.editable || /EditText$/.test(node.type ?? '')
 
 const labelOf = (node) => {
   if (isField(node)) return clean(node.contentDescription || node.placeholder || node.hint)
-  const text = clean(node.text || node.label)
+  const raw = clean(node.text || node.label)
+  // No próprio perfil, o TikTok pode colar o lápis de edição no @. O ícone vem como um caractere invisível.
+  const name = raw.replace(/\s*\uFFFC$/, '')
+  const text = handleText.test(name) ? name : raw
   // O leitor de tela fala a descrição antes do texto. O @ é a exceção: ele identifica a conta.
   return handleText.test(text) ? text : clean(node.contentDescription) || text
 }

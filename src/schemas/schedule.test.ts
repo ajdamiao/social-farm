@@ -60,7 +60,7 @@ describe('agendamento', () => {
     expect(problem({ minutes: 0 })).toBe('minutes: Informe a duração em minutos.')
     expect(problem({ minutes: Number.NaN })).toBe('minutes: Informe a duração em minutos.')
     expect(problem({ maxMinutes: 10 })).toBe('maxMinutes: O máximo deve ser pelo menos 1 minuto maior que o mínimo.')
-    expect(problem({ agent: 'outra' })).toBe('agent: Escolha GPT ou Claude.')
+    expect(problem({ agent: 'outra' })).toBe('agent: Escolha GPT, Claude ou Grok.')
     expect(problem({ late: 'nunca' })).toBe('late: Escolha o que fazer se o horário passar.')
     expect(problem({ notify: 'sim' })).toMatch(/^notify/)
     expect(problem({ stopWhenWarm: 1 })).toMatch(/^stopWhenWarm/)

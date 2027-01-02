@@ -44,9 +44,11 @@ it('acha a IA instalada pelo npm ou pelo instalador próprio, sem passar pelo at
   }
   const codex = install('@openai/codex', { codex: 'bin/codex.js' })
   const claude = install('@anthropic-ai/claude-code', { claude: 'bin/claude.exe' })
+  const grok = install('@xai-official/grok', { grok: 'bin/grok' })
   const folders = [path.join(dir, 'vazia'), path.join(dir, 'npm')]
   expect(findAgent('codex', folders)).toEqual([process.execPath, path.join(codex, 'bin/codex.js')])
   expect(findAgent('claude', folders)).toEqual([path.join(claude, 'bin/claude.exe')])
+  expect(findAgent('grok', folders)).toEqual([process.execPath, path.join(grok, 'bin/grok')])
 
   const own = path.join(dir, 'propria')
   mkdirSync(own)
