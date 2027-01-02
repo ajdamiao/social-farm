@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type ScheduleInput, scheduleSchema } from '@/schemas/schedule'
 
 const valid: ScheduleInput = {
-  id: null, days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], deviceIds: [1], accountIds: [3, 4], agent: 'codex',
+  id: null, days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], deviceIds: [1], accountIds: [3, 4], agent: 'codex', model: 'default',
   minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: true,
 }
 const problem = (change: Partial<Record<keyof ScheduleInput, unknown>>): string | undefined => {
