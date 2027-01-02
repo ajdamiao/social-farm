@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentId } from '@/lib/agent'
+import type { AgentId, ClaudeModel } from '@/lib/agent'
 import type { PhoneBatch, PhoneJob } from '@/lib/iphone'
 import type { ScheduleRun } from '@/lib/schedule'
 import type { ScheduleSettings } from '@/server/store'
@@ -40,6 +40,7 @@ interface Started {
   prompt: string
   maxMinutes?: number
   agent?: AgentId
+  model?: ClaudeModel
 }
 
 const started: Started[] = []
@@ -49,8 +50,8 @@ const notify = (text: string): void => {
 }
 
 /** Grava a fila como o painel gravaria, sem abrir nenhum processo. */
-const start = async (ids: number[], minutes: number, prompt: string, maxMinutes?: number, agent: AgentId = 'codex'): Promise<PhoneBatch> => {
-  started.push({ ids, minutes, prompt, maxMinutes, agent })
+const start = async (ids: number[], minutes: number, prompt: string, maxMinutes?: number, agent: AgentId = 'codex', model?: ClaudeModel): Promise<PhoneBatch> => {
+  started.push({ ids, minutes, prompt, maxMinutes, agent, model })
   const device = { ...first!, name: 'iPhone 16' }
   const jobs = ids.map((accountId): PhoneJob => (
     { id: randomUUID(), accountId, platform: 'tiktok', handle: store.getAccount(accountId)!.handle, device, minutes, status: 'queued', detail: '' }
@@ -90,7 +91,7 @@ const waitUntil = async (date: Date): Promise<void> => {
 }
 
 const settings: ScheduleSettings = {
-  deviceIds: [phone], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [clara, nina, bia], agent: 'codex',
+  deviceIds: [phone], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [clara, nina, bia], agent: 'codex', model: 'default',
   minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: false, timeAccounts: {},
 }
 const create = (change: Partial<ScheduleSettings> = {}): number => store.insertSchedule({ ...settings, ...change })
@@ -122,12 +123,12 @@ afterAll(() => {
 
 describe('agendador', () => {
   it('abre a fila no horário, com os perfis na ordem marcada e as opções do agendamento', async () => {
-    create({ accountIds: [nina, clara], agent: 'claude', maxMinutes: null })
+    create({ accountIds: [nina, clara], agent: 'claude', model: 'opus', maxMinutes: null })
     await waitUntil(at(8, 59, 30))
     expect(runs()).toEqual([])
     expect(started).toEqual([])
     await waitUntil(at(9))
-    expect(started).toEqual([{ ids: [nina, clara], minutes: 10, prompt: defaultPrompt, maxMinutes: undefined, agent: 'claude' }])
+    expect(started).toEqual([{ ids: [nina, clara], minutes: 10, prompt: defaultPrompt, maxMinutes: undefined, agent: 'claude', model: 'opus' }])
     expect(runs()).toMatchObject([{ dueAt: seconds(at(9)), status: 'running', total: 2, done: 0, batchId: latestBatch()!.id }])
     expect(notices).toEqual([])
   })

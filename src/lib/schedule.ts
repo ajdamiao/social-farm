@@ -1,4 +1,4 @@
-import type { AgentId } from '@/lib/agent'
+import type { AgentId, ClaudeModel } from '@/lib/agent'
 import { addDays, daysBetween, startOfDay, toDay } from '@/lib/dates'
 import type { PhoneJob } from '@/lib/iphone'
 
@@ -31,6 +31,8 @@ export interface Schedule extends ScheduleTiming {
   /** Perfis escolhidos para um horário. O horário que não está aqui roda todos os perfis do agendamento. */
   timeAccounts: Record<string, number[]>
   agent: AgentId
+  /** Modelo do Claude, guardado mesmo quando o GPT conduz. */
+  model: ClaudeModel
   minutes: number
   maxMinutes: number | null
   late: LatePolicy

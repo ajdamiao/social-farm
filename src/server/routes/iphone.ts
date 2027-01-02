@@ -55,7 +55,7 @@ export const postPhone = async (request: Request): Promise<Response> => {
   try {
     const data = parsed.data
     if (data.action === 'start')
-      return Response.json({ batch: await startBatch(data.ids, data.minutes, data.prompt, data.maxMinutes, data.agent) }, { status: 202 })
+      return Response.json({ batch: await startBatch(data.ids, data.minutes, data.prompt, data.maxMinutes, data.agent, data.model) }, { status: 202 })
     if (data.action === 'resume') await resumeBatch(data.id)
     else controlBatch(data.id, data.action, data.suggestion)
     return Response.json({ batch: latestBatch() })

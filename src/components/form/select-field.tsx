@@ -7,10 +7,10 @@ interface SelectFieldProps<Values extends FieldValues> {
   control: Control<Values>
   name: FieldPath<Values>
   label: string
-  options: { value: number; label: string }[]
+  options: { value: number | string; label: string }[]
 }
 
-/** Lista de cadastros, escolhidos pelo número deles. */
+/** Lista em que se escolhe uma opção, como um cadastro pelo número dele. */
 export const SelectField = <Values extends FieldValues>({ control, name, label, options }: SelectFieldProps<Values>): ReactNode => {
   const id = useId()
   const { field, fieldState } = useController({ control, name })

@@ -17,7 +17,7 @@ const devices = [device(1, 'iPhone 16', [[1, ''], [2, 'Limite di√°rio'], [3, 'J√
 
 type Planned = AgendaScreen['schedules'][number]
 const schedule = (change: Partial<Planned> = {}): Planned => ({
-  id: 1, deviceIds: [1], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [1, 2, 3], agent: 'codex', minutes: 10, maxMinutes: 15,
+  id: 1, deviceIds: [1], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [1, 2, 3], agent: 'codex', model: 'default', minutes: 10, maxMinutes: 15,
   late: 'wait', notify: true, stopWhenWarm: true, enabled: true, skipAt: null, checkedAt: 0, ended: false, timeAccounts: {}, ...change,
 })
 const run = (change: Partial<ScheduleRun> = {}): ScheduleRun => ({

@@ -29,7 +29,7 @@ const { getDb } = await import('@/server/db')
 
 const nina = store.insertAccount(1, 'nina.organiza', 'instagram')
 const settings: ScheduleSettings = {
-  deviceIds: [1], days: [1, 3, 5], times: ['09:00', '15:00'], accountIds: [nina, 1], agent: 'claude',
+  deviceIds: [1], days: [1, 3, 5], times: ['09:00', '15:00'], accountIds: [nina, 1], agent: 'claude', model: 'opus',
   minutes: 10, maxMinutes: null, late: 'skip', notify: false, stopWhenWarm: true, timeAccounts: {},
 }
 
@@ -47,7 +47,7 @@ afterAll(() => {
 
 describe('agendamentos no banco', () => {
   it('cria as tabelas em um banco que já existia, sem mexer nos dados', () => {
-    expect(getDb().prepare('PRAGMA user_version').get()).toEqual({ user_version: 7 })
+    expect(getDb().prepare('PRAGMA user_version').get()).toEqual({ user_version: 8 })
     expect(store.getAccount(1)).toMatchObject({ handle: 'clara.dicas', deviceId: 1 })
     expect(store.listSchedules()).toEqual([])
     expect(store.listScheduleRuns(0)).toEqual([])
@@ -84,9 +84,9 @@ describe('agendamentos no banco', () => {
     store.setScheduleSkip(id, 123)
     const waiting = store.insertScheduleRun(id, 100, 'waiting')
     vi.setSystemTime(new Date(2026, 11, 30, 10))
-    store.updateSchedule(id, { ...settings, days: [5, 3, 1], accountIds: [1], agent: 'codex', minutes: 12, maxMinutes: 20, late: 'always', notify: true, stopWhenWarm: false })
+    store.updateSchedule(id, { ...settings, days: [5, 3, 1], accountIds: [1], agent: 'codex', model: 'haiku', minutes: 12, maxMinutes: 20, late: 'always', notify: true, stopWhenWarm: false })
     expect(store.getSchedule(id)).toMatchObject({
-      accountIds: [1], agent: 'codex', minutes: 12, maxMinutes: 20, late: 'always', notify: true, stopWhenWarm: false,
+      accountIds: [1], agent: 'codex', model: 'haiku', minutes: 12, maxMinutes: 20, late: 'always', notify: true, stopWhenWarm: false,
       skipAt: 123, checkedAt: new Date(2026, 11, 30, 8).getTime() / 1000,
     })
     expect(store.listWaitingRuns().map(({ id: runId }) => runId)).toEqual([waiting])

@@ -106,7 +106,7 @@ describe('aquecer pelo celular', () => {
     await user.click(account('TikTok @ana'))
     await user.click(await screen.findByRole('button', { name: 'Aquecer 2 contas' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(start.mock.calls).toEqual([[{ action: 'start', ids: [3, 1], minutes: 10, maxMinutes: 15, prompt: defaultPrompt, agent: 'codex' }]])
+    expect(start.mock.calls).toEqual([[{ action: 'start', ids: [3, 1], minutes: 10, maxMinutes: 15, prompt: defaultPrompt, agent: 'codex', model: 'default' }]])
   })
 
   it('mostra o prompt da última fila resumido e só abre o campo quando a pessoa quer mudar', async () => {
@@ -135,7 +135,7 @@ describe('aquecer pelo celular', () => {
     expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '3')
     expect(screen.getByText('3 min de navegação')).toBeVisible()
     await user.click(await screen.findByRole('button', { name: 'Aquecer 1 conta' }))
-    await waitFor(() => expect(start).toHaveBeenCalledWith({ action: 'start', ids: [1], minutes: 3, maxMinutes: '', prompt: defaultPrompt, agent: 'codex' }))
+    await waitFor(() => expect(start).toHaveBeenCalledWith({ action: 'start', ids: [1], minutes: 3, maxMinutes: '', prompt: defaultPrompt, agent: 'codex', model: 'default' }))
   })
 
   it('move cada controle de minuto em minuto e mantém pelo menos 1 minuto de diferença', async () => {
@@ -155,7 +155,7 @@ describe('aquecer pelo celular', () => {
     expect(minimum()).toHaveValue(3)
     expect(screen.getByText('6 a 8 min de navegação')).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Aquecer 2 contas' }))
-    await waitFor(() => expect(start).toHaveBeenCalledWith({ action: 'start', ids: [1, 3], minutes: 3, maxMinutes: 4, prompt: defaultPrompt, agent: 'codex' }))
+    await waitFor(() => expect(start).toHaveBeenCalledWith({ action: 'start', ids: [1, 3], minutes: 3, maxMinutes: 4, prompt: defaultPrompt, agent: 'codex', model: 'default' }))
   })
 
   it('amplia a escala na ponta e permite digitar valores maiores', async () => {
@@ -222,6 +222,19 @@ describe('aquecer pelo celular', () => {
     await waitFor(() => expect(start).toHaveBeenCalledWith(expect.objectContaining({ ids: [1], agent: 'claude' })))
   })
 
+  it('deixa escolher o modelo só quando o Claude conduz', async () => {
+    const user = await open()
+    expect(screen.queryByRole('combobox', { name: 'Modelo do Claude' })).toBeNull()
+    await user.click(screen.getByRole('radio', { name: 'Claude' }))
+    const model = screen.getByRole('combobox', { name: 'Modelo do Claude' })
+    expect(model).toHaveTextContent('Padrão')
+    await user.click(model)
+    await user.click(await screen.findByRole('option', { name: 'Sonnet' }))
+    await user.click(account('ana'))
+    await user.click(await screen.findByRole('button', { name: 'Aquecer 1 conta' }))
+    await waitFor(() => expect(start).toHaveBeenCalledWith(expect.objectContaining({ ids: [1], agent: 'claude', model: 'sonnet' })))
+  })
+
   it('já marca o Claude na primeira sessão de quem só conectou o Claude, sem impedir a troca', async () => {
     check.mockImplementation(() => connections('O GPT não está pronto.', ''))
     const user = await open()
@@ -235,11 +248,12 @@ describe('aquecer pelo celular', () => {
   })
 
   it('repete a IA da última fila, mesmo desconectada', async () => {
-    batch = { id: 'fila', created: 1, minutes: 5, prompt: 'livros', agent: 'claude', jobs: [], active: false, stopping: false }
+    batch = { id: 'fila', created: 1, minutes: 5, prompt: 'livros', agent: 'claude', model: 'opus', jobs: [], active: false, stopping: false }
     check.mockImplementation(() => Response.json({ batch, agents: { codex: '', claude: 'O Claude não está pronto.' } }))
     await open()
     expect(await screen.findByText('O Claude não está pronto.')).toBeVisible()
     expect(screen.getByRole('radio', { name: 'Claude' })).toBeChecked()
+    expect(screen.getByRole('combobox', { name: 'Modelo do Claude' })).toHaveTextContent('Opus')
   })
 
   it('fica travada quando nada está conectado, inclusive para a tecla Enter', async () => {

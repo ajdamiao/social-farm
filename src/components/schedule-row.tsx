@@ -10,7 +10,7 @@ import { FieldError } from '@/components/ui/field'
 import { Switch } from '@/components/ui/switch'
 import { useAction } from '@/hooks/use-action'
 import { deleteScheduleAction, runScheduleNowAction, setScheduleEnabledAction, skipNextRunAction } from '@/lib/actions'
-import { agents } from '@/lib/agent'
+import { agentLabel } from '@/lib/agent'
 import { toDay } from '@/lib/dates'
 import { accountsAt, describeDays, describeWhen, joinList, nextOccurrences, pruneTimeAccounts, runsAt, staysOut } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
@@ -23,7 +23,7 @@ interface ScheduleRowProps {
 }
 
 export const ScheduleRow = ({ schedule, screen, now }: ScheduleRowProps): ReactNode => {
-  const { id, days, times, enabled, ended, skipAt, minutes, maxMinutes, agent } = schedule
+  const { id, days, times, enabled, ended, skipAt, minutes, maxMinutes, agent, model } = schedule
   const devices = schedule.deviceIds.flatMap((deviceId) => screen.devices.find((other) => other.id === deviceId) ?? [])
   const pool = devices.flatMap((device) => device.accounts)
   const accounts = schedule.accountIds.flatMap((accountId) => pool.find((account) => account.id === accountId) ?? [])
@@ -58,7 +58,7 @@ export const ScheduleRow = ({ schedule, screen, now }: ScheduleRowProps): ReactN
             {times.map((time) => <Badge key={time} variant="secondary" className="tabular-nums">{time}</Badge>)}
           </h3>
           <p className="text-[13px] text-muted-foreground">
-            {joinList(devices.map((device) => device.name)) || 'Celular removido'} · {agents[agent].name} · {maxMinutes === null ? `${minutes} min` : `${minutes} a ${maxMinutes} min`} por conta
+            {joinList(devices.map((device) => device.name)) || 'Celular removido'} · {agentLabel(agent, model)} · {maxMinutes === null ? `${minutes} min` : `${minutes} a ${maxMinutes} min`} por conta
           </p>
           <p className="text-[13px] text-pretty wrap-anywhere">{accounts.map(({ handle }) => `@${handle}`).join(', ') || 'Nenhum perfil'}</p>
           {Object.keys(pruneTimeAccounts(schedule, times)).map((time) => {

@@ -3,6 +3,7 @@ import { Fragment, type KeyboardEvent, type ReactElement, type ReactNode, useEff
 import { type Control, useController, useFormState, useWatch } from 'react-hook-form'
 import { ChoiceField } from '@/components/form/choice-field'
 import { DialogForm, FormDialog } from '@/components/form/form-dialog'
+import { SelectField } from '@/components/form/select-field'
 import { useActionForm } from '@/components/form/use-action-form'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -14,7 +15,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { saveScheduleAction } from '@/lib/actions'
-import { type AgentId, type AgentProblems, agentIds, agents } from '@/lib/agent'
+import { type AgentId, type AgentProblems, agentIds, agentLabel, agents, claudeModelOptions } from '@/lib/agent'
 import { accountLabel, pluralize } from '@/lib/format'
 import {
   type LatePolicy, type Schedule, clashingTimes, dayNames, dayPresets, describeDays, describeReason, describeWhen, joinList,
@@ -381,8 +382,11 @@ const describeDuration = (values: Pick<ScheduleInput, 'minutes' | 'maxMinutes'>)
 }
 
 /** O que quase ninguém muda fica na segunda aba. O resumo da janela mostra esses valores em uma linha. */
-const describeSettings = ({ agent, late, ...duration }: Pick<ScheduleInput, 'agent' | 'minutes' | 'maxMinutes' | 'late'>): string =>
-  `${agents[agent].name} · ${describeDuration(duration)} · ${lateSummaries[late]}`
+const describeSettings = ({ agent, model, late, ...duration }: Pick<ScheduleInput, 'agent' | 'model' | 'minutes' | 'maxMinutes' | 'late'>): string =>
+  `${agentLabel(agent, model)} · ${describeDuration(duration)} · ${lateSummaries[late]}`
+
+const ModelField = ({ control }: FieldProps): ReactNode =>
+  useWatch({ control, name: 'agent' }) === 'claude' && <SelectField control={control} name="model" label="Modelo do Claude" options={claudeModelOptions} />
 
 const SettingsFields = ({ control }: FieldProps): ReactNode => (
   <>
@@ -390,6 +394,7 @@ const SettingsFields = ({ control }: FieldProps): ReactNode => (
       <ChoiceField control={control} name="agent" label="Quem conduz" options={agentOptions} />
       <DurationField control={control} />
     </div>
+    <ModelField control={control} />
     <LateField control={control} />
     <div className="grid gap-3">
       <CheckField control={control} name="notify" label="Avisar no Mac se falhar ou for perdida" />
@@ -432,8 +437,8 @@ interface SummaryProps extends FieldProps {
 
 /** O que foi marcado, em uma frase, com as próximas execuções e o aviso de horários que se encostam. */
 const Summary = ({ control, devices, others, problems }: SummaryProps): ReactNode => {
-  const [days, times, deviceIds, accountIds, minutes, maxMinutes, late, agent] =
-    useWatch({ control, name: ['days', 'times', 'deviceIds', 'accountIds', 'minutes', 'maxMinutes', 'late', 'agent'] })
+  const [days, times, deviceIds, accountIds, minutes, maxMinutes, late, agent, model] =
+    useWatch({ control, name: ['days', 'times', 'deviceIds', 'accountIds', 'minutes', 'maxMinutes', 'late', 'agent', 'model'] })
   const problem = problems?.[agent]
   const now = new Date()
   const accounts = devices.flatMap((device) => device.accounts)
@@ -468,7 +473,7 @@ const Summary = ({ control, devices, others, problems }: SummaryProps): ReactNod
             ? 'Nenhum perfil para rodar agora'
             : `${upcoming.length > 0 ? `Próximas: ${upcoming.join(' · ')}` : 'Sem próximas execuções'}${devices.length > 1 ? ` · ${joinList(used.map(({ name }) => name))}` : ''}`}
         </span>
-        <span className="text-[13px] text-pretty text-muted-foreground">{describeSettings({ agent, minutes, maxMinutes, late })}</span>
+        <span className="text-[13px] text-pretty text-muted-foreground">{describeSettings({ agent, model, minutes, maxMinutes, late })}</span>
       </p>
     </div>
   )
@@ -519,7 +524,7 @@ const ScheduleForm = ({ schedule, devices, schedules, onSaved }: ScheduleFormPro
       ? { ...schedule, accountIds: schedule.accountIds.filter((id) => onDevice.has(id)), maxMinutes: schedule.maxMinutes ?? '' }
       : {
           id: null, days: dayPresets.weekdays, times: ['09:00'], deviceIds: first ? [first.id] : [], accountIds: defaultAccounts(first), timeAccounts: {},
-          agent: 'codex', minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: true,
+          agent: 'codex', model: 'default', minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: true,
         },
     action: saveScheduleAction,
     onSuccess: onSaved,
@@ -550,7 +555,7 @@ const ScheduleForm = ({ schedule, devices, schedules, onSaved }: ScheduleFormPro
   const { errors, submitCount } = useFormState({ control: form.control })
   const wrong: Record<TabId, boolean> = {
     schedule: !!(errors.days ?? errors.times ?? errors.deviceIds ?? errors.accountIds ?? errors.timeAccounts),
-    settings: !!(errors.agent ?? errors.minutes ?? errors.maxMinutes ?? errors.late),
+    settings: !!(errors.agent ?? errors.model ?? errors.minutes ?? errors.maxMinutes ?? errors.late),
   }
   // Um erro na aba fechada impediria salvar sem dizer onde está. Depois de cada tentativa, a janela vai até ele.
   const checked = useRef(0)

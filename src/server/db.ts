@@ -188,6 +188,8 @@ const MIGRATIONS = [
     SELECT id, days, times, agent, minutes, max_minutes, late, notify, stop_when_warm, enabled, skip_at, checked_at, time_accounts FROM schedules;
   DROP TABLE schedules;
   ALTER TABLE schedules_new RENAME TO schedules`,
+  // Modelo do Claude. Os agendamentos que já existiam continuam no padrão.
+  "ALTER TABLE schedules ADD COLUMN model TEXT NOT NULL DEFAULT 'default'",
 ]
 
 const migrate = (database: DatabaseSync): void => {

@@ -63,7 +63,7 @@ const ana = account('ana.fit', otherPhone)
 // Quarta, 30 de dezembro de 2026, 13:00. A semana vai de segunda 28 a domingo 3.
 const at = (day: number, hour: number, minute = 0): number => new Date(2026, 11, day, hour, minute).getTime() / 1000
 const base: ScheduleSettings = {
-  deviceIds: [phone], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [clara, nina, bia], agent: 'codex',
+  deviceIds: [phone], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [clara, nina, bia], agent: 'codex', model: 'default',
   minutes: 10, maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: true, timeAccounts: {},
 }
 const create = (change: Partial<ScheduleSettings> = {}): number => {

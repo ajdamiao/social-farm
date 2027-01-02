@@ -282,7 +282,7 @@ export const listVideosWithCover = (accountId: number): Set<string> =>
   )
 
 const SCHEDULE_QUERY = `
-  SELECT s.id, s.days, s.times, s.agent, s.minutes, s.max_minutes AS maxMinutes, s.late, s.notify,
+  SELECT s.id, s.days, s.times, s.agent, s.model, s.minutes, s.max_minutes AS maxMinutes, s.late, s.notify,
     s.stop_when_warm AS stopWhenWarm, s.enabled, s.skip_at AS skipAt, s.checked_at AS checkedAt, s.time_accounts AS timeAccounts,
     (SELECT json_group_array(account_id) FROM (
       SELECT account_id FROM schedule_accounts WHERE schedule_id = s.id ORDER BY position
@@ -326,7 +326,7 @@ export const getSchedule = (id: number): Schedule | null => {
 }
 
 const scheduleValues = (settings: ScheduleSettings): (string | number | null)[] => [
-  settings.days.join(','), settings.times.join(','), settings.agent, settings.minutes, settings.maxMinutes,
+  settings.days.join(','), settings.times.join(','), settings.agent, settings.model, settings.minutes, settings.maxMinutes,
   settings.late, Number(settings.notify), Number(settings.stopWhenWarm), JSON.stringify(settings.timeAccounts),
 ]
 
@@ -344,8 +344,8 @@ export const insertSchedule = (settings: ScheduleSettings): number =>
   inTransaction(() => {
     const id = Number(
       getDb().prepare(
-        `INSERT INTO schedules (days, times, agent, minutes, max_minutes, late, notify, stop_when_warm, time_accounts, checked_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO schedules (days, times, agent, model, minutes, max_minutes, late, notify, stop_when_warm, time_accounts, checked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(...scheduleValues(settings), nowInSeconds()).lastInsertRowid,
     )
     setScheduleLists(id, settings)
@@ -359,7 +359,7 @@ export const updateSchedule = (id: number, settings: ScheduleSettings): void => 
     const timing = ({ deviceIds, days, times }: ScheduleSettings): string => JSON.stringify([deviceIds.toSorted(), days.toSorted(), times.toSorted()])
     const before = getSchedule(id)
     db.prepare(
-      `UPDATE schedules SET days = ?, times = ?, agent = ?, minutes = ?, max_minutes = ?, late = ?, notify = ?,
+      `UPDATE schedules SET days = ?, times = ?, agent = ?, model = ?, minutes = ?, max_minutes = ?, late = ?, notify = ?,
          stop_when_warm = ?, time_accounts = ? WHERE id = ?`,
     ).run(...scheduleValues(settings), id)
     setScheduleLists(id, settings)

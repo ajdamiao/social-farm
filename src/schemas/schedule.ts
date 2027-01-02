@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { agentIds } from '@/lib/agent'
 import { latePolicyIds } from '@/lib/schedule'
 import { idSchema } from '@/schemas/id'
-import { phoneDurationSchema } from '@/schemas/iphone'
+import { claudeModelSchema, phoneDurationSchema } from '@/schemas/iphone'
 
 const once = <Item>(items: Item[]): boolean => new Set(items).size === items.length
 
@@ -29,6 +29,7 @@ export const scheduleSchema = phoneDurationSchema.safeExtend({
   timeAccounts: z.record(time, z.array(idSchema).min(1, 'Escolha pelo menos um perfil para cada horário.').refine(once, 'Use cada perfil uma vez só.'))
     .default({}),
   agent: z.enum(agentIds, 'Escolha GPT ou Claude.'),
+  model: claudeModelSchema,
   late: z.enum(latePolicyIds, 'Escolha o que fazer se o horário passar.'),
   notify: z.boolean(),
   stopWhenWarm: z.boolean(),

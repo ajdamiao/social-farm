@@ -131,7 +131,7 @@ pnpm configurar
 3. Se o assistente parar, siga a instrução na tela e repita `pnpm configurar` até aparecer **Tudo pronto**.
 4. No painel, abra **Aparelhos**. Clique em **Adicionar** no celular conectado e marque as contas que rodam nele. O iPhone já vem cadastrado.
 5. Abra **Hoje** e clique em **Aquecer contas**. O botão mostra quantas faltam, e elas já vêm marcadas. Para ficar só com as de um aparelho, clique em **Usar só este**.
-6. Escolha **GPT** ou **Claude** em **Quem conduz a sessão** e ajuste **Minutos por conta**. Para mudar o tema, clique em **Editar**, ao lado de **Prompt de conteúdo**.
+6. Escolha **GPT** ou **Claude** em **Quem conduz a sessão**. No Claude, dá para trocar o **Modelo do Claude**. Ajuste **Minutos por conta**. Para mudar o tema, clique em **Editar**, ao lado de **Prompt de conteúdo**.
 7. Clique em **Aquecer 1 conta**. Deixe o celular desbloqueado e acompanhe a sessão em **Hoje**.
 
 <details>

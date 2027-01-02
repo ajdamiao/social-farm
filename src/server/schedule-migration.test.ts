@@ -71,14 +71,14 @@ afterAll(() => {
 
 describe('agendamentos de antes dos vários celulares', () => {
   it('continuam como estavam, cada um com o celular que tinha e sem perfis por horário', () => {
-    expect(getDb().prepare('PRAGMA user_version').get()).toEqual({ user_version: 7 })
+    expect(getDb().prepare('PRAGMA user_version').get()).toEqual({ user_version: 8 })
     expect(store.listSchedules()).toEqual([
       {
-        id: 4, deviceIds: [1], days: [1, 2, 3], times: ['09:00', '15:00'], accountIds: [2, 1], timeAccounts: {}, agent: 'codex', minutes: 10,
+        id: 4, deviceIds: [1], days: [1, 2, 3], times: ['09:00', '15:00'], accountIds: [2, 1], timeAccounts: {}, agent: 'codex', model: 'default', minutes: 10,
         maxMinutes: 15, late: 'wait', notify: true, stopWhenWarm: false, enabled: true, skipAt: 777, checkedAt: 500,
       },
       {
-        id: 9, deviceIds: [2], days: [6, 0], times: ['11:00'], accountIds: [3], timeAccounts: {}, agent: 'claude', minutes: 20,
+        id: 9, deviceIds: [2], days: [6, 0], times: ['11:00'], accountIds: [3], timeAccounts: {}, agent: 'claude', model: 'default', minutes: 20,
         maxMinutes: null, late: 'skip', notify: false, stopWhenWarm: true, enabled: false, skipAt: null, checkedAt: 600,
       },
     ])
@@ -95,7 +95,7 @@ describe('agendamentos de antes dos vários celulares', () => {
 
   it('o próximo agendamento não reaproveita o número de um antigo', () => {
     const id = store.insertSchedule({
-      deviceIds: [1, 2], days: [1], times: ['09:00'], accountIds: [1, 3], timeAccounts: { '09:00': [3] }, agent: 'codex',
+      deviceIds: [1, 2], days: [1], times: ['09:00'], accountIds: [1, 3], timeAccounts: { '09:00': [3] }, agent: 'codex', model: 'default',
       minutes: 10, maxMinutes: null, late: 'wait', notify: true, stopWhenWarm: false,
     })
     expect(id).toBeGreaterThan(9)

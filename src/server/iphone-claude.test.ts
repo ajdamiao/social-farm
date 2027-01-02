@@ -72,6 +72,7 @@ it('conclui e registra a sessão, com a ponte como única ferramenta', async () 
   expect(after(args, '--tools')).toBe('')
   expect(after(args, '--setting-sources')).toBe('')
   expect(after(args, '--allowedTools')).toBe('mcp__ugc')
+  expect(args).not.toContain('--model')
   expect(args).toContain('--strict-mcp-config')
   expect(args.join(' ')).not.toContain('skip-permissions')
   // A ponte precisa saber qual aparelho controlar.
@@ -80,8 +81,8 @@ it('conclui e registra a sessão, com a ponte como única ferramenta', async () 
   expect(existsSync(file(batch, 'claude.pid'))).toBe(false)
 })
 
-it('para a fila no limite de uso e retoma a mesma conversa do Claude', async () => {
-  const batch = await start('limite', 'julia', 'sofia')
+it('para a fila no limite de uso e retoma a mesma conversa do Claude, com o mesmo modelo', async () => {
+  const batch = await startBatch(['julia', 'sofia'].map(account), 3, 'limite', undefined, 'claude', 'sonnet')
   await finished()
   expect(latestBatch()).toMatchObject({ resumable: true, jobs: [
     { status: 'failed', detail: "O Claude parou: You've hit your limit" }, { status: 'stopped' },
@@ -90,7 +91,9 @@ it('para a fila no limite de uso e retoma a mesma conversa do Claude', async () 
   await finished()
   // A segunda conta nunca tinha começado: esbarra no mesmo limite, e a primeira não se repete.
   expect(latestBatch()?.jobs.map(({ status }) => status)).toEqual(['done', 'failed'])
+  expect(after(call(batch, 'inicial').args, '--model')).toBe('sonnet')
   const { args, prompt } = call(batch, 'retomada')
+  expect(after(args, '--model')).toBe('sonnet')
   expect(after(args, '--resume')).toBe(SESSION)
   expect(prompt).toContain('continua agora')
 }, 20_000)

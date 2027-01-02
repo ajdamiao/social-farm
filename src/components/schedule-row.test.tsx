@@ -22,7 +22,7 @@ const devices = [device(1, 'iPhone 16', [[1, 'clara.dicas', ''], [2, 'nina.organ
 type Planned = AgendaScreen['schedules'][number]
 const show = (change: Partial<Planned> = {}, page: Partial<AgendaScreen> = {}): HTMLElement => {
   const schedule: Planned = {
-    id: 1, deviceIds: [1], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [1, 2, 3, 4], agent: 'codex', minutes: 10, maxMinutes: 15,
+    id: 1, deviceIds: [1], days: [1, 2, 3, 4, 5], times: ['09:00', '15:00'], accountIds: [1, 2, 3, 4], agent: 'codex', model: 'default', minutes: 10, maxMinutes: 15,
     late: 'wait', notify: true, stopWhenWarm: true, enabled: true, skipAt: null, checkedAt: 0, ended: false, timeAccounts: {}, ...change,
   }
   const agenda: AgendaScreen = { schedules: [schedule], devices, runs: [], alert: null, latestBatchId: null, queueActive: false, rows: [], ...page }
@@ -73,7 +73,7 @@ describe('linha do agendamento', () => {
   })
 
   it('mostra o tempo fixo e a IA escolhida', () => {
-    expect(show({ agent: 'claude', maxMinutes: null, accountIds: [1] })).toHaveTextContent('iPhone 16 · Claude · 10 min por conta@clara.dicasPróxima')
+    expect(show({ agent: 'claude', model: 'opus', maxMinutes: null, accountIds: [1] })).toHaveTextContent('iPhone 16 · Claude Opus · 10 min por conta@clara.dicasPróxima')
   })
 
   it('não oferece pular nem mostra a próxima quando está pausado ou encerrado', () => {

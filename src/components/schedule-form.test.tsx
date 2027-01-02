@@ -69,7 +69,7 @@ const tab = (name: 'Dias e perfis' | 'Configurações'): HTMLElement => screen.g
 const settings = (user: UserEvent): Promise<void> => user.click(tab('Configurações'))
 const existing = (change: Partial<Schedule> = {}): Schedule => {
   const id = store.insertSchedule({
-    deviceIds: [otherPhone], days: [0, 1, 2, 3, 4, 5, 6], times: ['12:30', '20:00'], accountIds: [ana], agent: 'claude',
+    deviceIds: [otherPhone], days: [0, 1, 2, 3, 4, 5, 6], times: ['12:30', '20:00'], accountIds: [ana], agent: 'claude', model: 'default',
     minutes: 20, maxMinutes: null, late: 'skip', notify: false, stopWhenWarm: false, timeAccounts: {}, ...change,
   })
   return store.getSchedule(id)!
@@ -101,7 +101,7 @@ describe('janela de agendamento', () => {
     await save(user)
     await closed()
     expect(store.listSchedules()).toMatchObject([{
-      deviceIds: [phone], days: [1, 2, 3, 4, 5], times: ['09:00'], accountIds: [clara, nina], agent: 'codex', minutes: 10, maxMinutes: 15,
+      deviceIds: [phone], days: [1, 2, 3, 4, 5], times: ['09:00'], accountIds: [clara, nina], agent: 'codex', model: 'default', minutes: 10, maxMinutes: 15,
       late: 'wait', notify: true, stopWhenWarm: true, enabled: true,
     }])
   })
@@ -404,11 +404,13 @@ describe('janela de agendamento', () => {
     await user.clear(screen.getByRole('spinbutton', { name: /Mínimo/ }))
     await user.type(screen.getByRole('spinbutton', { name: /Mínimo/ }), '12')
     await user.clear(screen.getByRole('spinbutton', { name: /Máximo/ }))
+    await user.click(screen.getByRole('combobox', { name: 'Modelo do Claude' }))
+    await user.click(await screen.findByRole('option', { name: 'Haiku' }))
     await user.click(screen.getByRole('combobox', { name: 'Se o horário passar' }))
     await user.click(await screen.findByRole('option', { name: 'Pular a execução' }))
     await user.click(screen.getByRole('checkbox', { name: 'Avisar no Mac se falhar ou for perdida' }))
     await user.click(screen.getByRole('checkbox', { name: 'Encerrar quando todos os perfis aquecerem' }))
-    expect(summary()).toHaveTextContent('Claude · 12 min por conta · pula se atrasar')
+    expect(summary()).toHaveTextContent('Claude Haiku · 12 min por conta · pula se atrasar')
     // O que foi marcado em uma aba continua lá ao voltar da outra.
     await user.click(tab('Dias e perfis'))
     expect(pressed()).toHaveLength(5)
@@ -417,7 +419,7 @@ describe('janela de agendamento', () => {
     expect(screen.getByRole('radio', { name: 'Claude' })).toBeChecked()
     await save(user)
     await closed()
-    expect(store.listSchedules()).toMatchObject([{ agent: 'claude', minutes: 12, maxMinutes: null, late: 'skip', notify: false, stopWhenWarm: false }])
+    expect(store.listSchedules()).toMatchObject([{ agent: 'claude', model: 'haiku', minutes: 12, maxMinutes: null, late: 'skip', notify: false, stopWhenWarm: false }])
   })
 
   describe('IA conectada', () => {

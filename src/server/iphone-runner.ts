@@ -11,7 +11,7 @@ import { deviceCommand } from '@/server/device-command'
 import { agentCommand, commandLine, env, kill, launchDetached, retryBusy } from '@/server/host'
 import { agentDrivers } from '@/server/iphone-agents'
 import { appendLog, jobFolder } from '@/server/iphone-files'
-import { type AgentId, type AgentProblems, agents } from '@/lib/agent'
+import { type AgentId, type AgentProblems, type ClaudeModel, agents } from '@/lib/agent'
 import { startOfDay } from '@/lib/dates'
 import { formatMinutes, pluralize } from '@/lib/format'
 import { type DeviceSystem, systems } from '@/lib/device'
@@ -408,6 +408,7 @@ const execute = async (batch: PhoneBatch, job: PhoneJob, about: string): Promise
       bridge: { command: process.execPath, args: [bridge, cwd, job.handle, String(job.minutes), job.platform, job.device.system, job.device.serial ?? ''] },
       schema,
       thread,
+      model: batch.model ?? 'default',
     })
     const [command, ...first] = agentCommand(batch.agent)
     const child = spawn(command, [...first, ...args], {
@@ -711,9 +712,9 @@ export const resumeBatch = async (id: string): Promise<void> => {
 }
 
 export const startBatch = async (
-  ids: number[], minutes: number, prompt: string, maxMinutes?: number, agent: AgentId = 'codex',
+  ids: number[], minutes: number, prompt: string, maxMinutes?: number, agent: AgentId = 'codex', model: ClaudeModel = 'default',
 ): Promise<PhoneBatch> => {
-  if (!phoneSessionSchema.safeParse({ ids, minutes, maxMinutes, prompt, agent }).success)
+  if (!phoneSessionSchema.safeParse({ ids, minutes, maxMinutes, prompt, agent, model }).success)
     throw Error('Seleção ou duração inválida.')
   if (latestBatch()?.active) throw Error('Já existe uma fila em uso. Espere terminar ou pare a fila.')
   const options = listWarmups().warmups.map(phoneAccount)
@@ -732,6 +733,7 @@ export const startBatch = async (
     maxMinutes,
     prompt,
     agent,
+    model,
     jobs,
     active: true,
     stopping: false,

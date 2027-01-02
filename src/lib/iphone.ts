@@ -1,4 +1,4 @@
-import type { AgentId } from '@/lib/agent'
+import type { AgentId, ClaudeModel } from '@/lib/agent'
 import { toDay } from '@/lib/dates'
 import type { Device } from '@/lib/device'
 import type { Platform } from '@/lib/platform'
@@ -70,6 +70,8 @@ export interface PhoneBatch {
   prompt: string
   /** A IA que conduz a fila inteira, inclusive ao retomar. */
   agent: AgentId
+  /** Modelo do Claude. As filas antigas não têm e usam o padrão. */
+  model?: ClaudeModel
   jobs: PhoneJob[]
   active: boolean
   /** Processo que roda a fila, separado do painel. */

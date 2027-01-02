@@ -7,7 +7,7 @@ const messages = (change: object): string[] =>
 
 describe('phoneSessionSchema', () => {
   it('mantém a ordem das contas e converte os minutos', () => {
-    expect(phoneSessionSchema.parse({ ...session, ids: [2, 1] })).toEqual({ ids: [2, 1], minutes: 12, prompt: 'enxoval', agent: 'codex' })
+    expect(phoneSessionSchema.parse({ ...session, ids: [2, 1] })).toEqual({ ids: [2, 1], minutes: 12, prompt: 'enxoval', agent: 'codex', model: 'default' })
   })
   it('aceita duração fixa ou um intervalo de minutos inteiros sem teto', () => {
     expect(phoneSessionSchema.parse({ ...session, minutes: '3', maxMinutes: '' }).maxMinutes).toBeUndefined()
@@ -17,6 +17,10 @@ describe('phoneSessionSchema', () => {
   it('guarda a IA escolhida e recusa uma desconhecida', () => {
     expect(phoneSessionSchema.parse({ ...session, agent: 'claude' }).agent).toBe('claude')
     expect(messages({ agent: 'outra' })).toEqual(['Escolha GPT ou Claude.'])
+  })
+  it('guarda o modelo do Claude e recusa um desconhecido', () => {
+    expect(phoneSessionSchema.parse({ ...session, agent: 'claude', model: 'opus' }).model).toBe('opus')
+    expect(messages({ model: '--outra-opcao' })).toEqual(['Escolha um modelo da lista.'])
   })
   it.each(['', 0, -1, true, null, [3], 'abc', Infinity])('recusa duração inválida %o', (minutes) => {
     expect(phoneSessionSchema.safeParse({ ...session, minutes }).success).toBe(false)

@@ -1,4 +1,4 @@
-import type { AgentId } from '@/lib/agent'
+import type { AgentId, ClaudeModel } from '@/lib/agent'
 import { type AgentLogEntry, type ClaudeEvent, claudeLogReader, codexLogEntry } from '@/lib/agent-log'
 
 interface AgentRun {
@@ -8,6 +8,8 @@ interface AgentRun {
   schema: object
   /** Conversa a continuar. */
   thread: string | null
+  /** Só o Claude usa. */
+  model: ClaudeModel
 }
 
 interface AgentOutput {
@@ -66,7 +68,7 @@ export const agentDrivers: Record<AgentId, AgentDriver> = {
   claude: {
     status: ['auth', 'status'],
     env: { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_TOOL_SEARCH: 'false', MCP_TOOL_TIMEOUT: '120000' },
-    args: ({ bridge, schema, thread }) => [
+    args: ({ bridge, schema, thread, model }) => [
       '-p',
       '--output-format', 'stream-json',
       '--verbose',
@@ -79,6 +81,7 @@ export const agentDrivers: Record<AgentId, AgentDriver> = {
       '--permission-mode', 'dontAsk',
       '--disable-slash-commands',
       '--json-schema', JSON.stringify(schema),
+      ...(model === 'default' ? [] : ['--model', model]),
       ...(thread ? ['--resume', thread] : []),
     ],
     reader: () => {

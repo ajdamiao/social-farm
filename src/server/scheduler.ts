@@ -71,7 +71,7 @@ const startRun = async (
   else {
     try {
       const readyIds = ready.map(({ account }) => account.id)
-      outcome = outcomeOf(await start(readyIds, schedule.minutes, defaultPrompt, schedule.maxMinutes ?? undefined, schedule.agent))
+      outcome = outcomeOf(await start(readyIds, schedule.minutes, defaultPrompt, schedule.maxMinutes ?? undefined, schedule.agent, schedule.model))
     } catch (error) {
       outcome = { status: 'failed', detail: message(error).slice(0, 500), total: ready.length }
     }

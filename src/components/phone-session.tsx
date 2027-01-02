@@ -5,6 +5,7 @@ import { AccountName } from '@/components/account-name'
 import { ChoiceField } from '@/components/form/choice-field'
 import { DialogForm } from '@/components/form/form-dialog'
 import { MinutesField } from '@/components/form/minutes-field'
+import { SelectField } from '@/components/form/select-field'
 import { TextareaField } from '@/components/form/text-field'
 import { useActionForm } from '@/components/form/use-action-form'
 import { usePhoneQueue } from '@/components/phone-queue'
@@ -12,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { FieldDescription, FieldError, FieldSet, FieldTitle } from '@/components/ui/field'
-import { type AgentId, type AgentProblems, agentIds, agents } from '@/lib/agent'
+import { type AgentId, type AgentProblems, agentIds, agents, claudeModelOptions } from '@/lib/agent'
 import { defaultPrompt } from '@/lib/iphone'
 import { pluralize } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -153,6 +154,7 @@ const PhoneSessionForm = ({ accounts, selected, problems, onStarted }: PhoneSess
       maxMinutes: batch ? batch.maxMinutes ?? '' : 15,
       prompt: batch?.prompt ?? defaultPrompt,
       agent: batch?.agent ?? 'codex',
+      model: batch?.model ?? 'default',
     },
     action: (values) => send({ action: 'start', ...values }),
     onSuccess: onStarted,
@@ -181,6 +183,7 @@ const PhoneSessionForm = ({ accounts, selected, problems, onStarted }: PhoneSess
     >
       <AccountsField control={form.control} accounts={accounts} />
       <ChoiceField control={form.control} name="agent" label="Quem conduz a sessão" options={agentOptions} />
+      {agent === 'claude' && <SelectField control={form.control} name="model" label="Modelo do Claude" options={claudeModelOptions} />}
       <MinutesField control={form.control} />
       <PromptField control={form.control} />
       <FieldDescription>O {agents[agent].name} recebe leituras e capturas dos apps selecionados. Comentários exigem sua aprovação em até 45 segundos.</FieldDescription>
